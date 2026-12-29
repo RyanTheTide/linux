@@ -496,6 +496,18 @@ config COMMON_CLK_SP7021
 	  Not all features of the PLL are currently supported
 	  by the driver.
 
+config COMMON_CLK_SUNPLUS_GEMINI
+	tristate "Clock driver for Sunplus GEMINI 8368-U SoC"
+	depends on ARCH_SUNPLUS || COMPILE_TEST
+	depends on HAS_IOMEM
+	default ARCH_SUNPLUS
+	help
+	  This driver supports the Sunplus GEMINI 8368-U SoC clocks.
+	  It reports the rates of the PLLs and of the dividers for the
+	  system clock and the peripherals.
+	  The boot loader sets the rates up. Changing them is not
+	  supported by the driver.
+
 config COMMON_CLK_RPMI
 	tristate "Clock driver based on RISC-V RPMI"
 	depends on RISCV || COMPILE_TEST
