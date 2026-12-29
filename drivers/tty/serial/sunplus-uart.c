@@ -614,7 +614,7 @@ static int sunplus_uart_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 
-	sup->rstc = devm_reset_control_get_exclusive(&pdev->dev, NULL);
+	sup->rstc = devm_reset_control_get_optional_exclusive(&pdev->dev, NULL);
 	if (IS_ERR(sup->rstc))
 		return dev_err_probe(&pdev->dev, PTR_ERR(sup->rstc), "rstc not found\n");
 
