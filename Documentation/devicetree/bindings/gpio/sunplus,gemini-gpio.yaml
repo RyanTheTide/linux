@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/gpio/sunplus,gemini-gpio.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Sunplus GEMINI 8368-U GPIO controller
+
+maintainers:
+  - Ryan Murray <81541646+RyanTheTide@users.noreply.github.com>
+
+properties:
+  compatible:
+    const: sunplus,gemini-gpio
+
+  reg:
+    items:
+      - description: Master, output enable, output and input registers
+      - description: FIRST registers, select between peripheral and GPIO
+
+  gpio-controller: true
+
+  "#gpio-cells":
+    const: 2
+
+required:
+  - compatible
+  - reg
+  - gpio-controller
+  - "#gpio-cells"
+
+additionalProperties: false
+
+examples:
+  - |
+    gpio@9c000300 {
+        compatible = "sunplus,gemini-gpio";
+        reg = <0x9c000300 0x80>,
+              <0x9c0032e4 0xc>;
+        gpio-controller;
+        #gpio-cells = <2>;
+    };
