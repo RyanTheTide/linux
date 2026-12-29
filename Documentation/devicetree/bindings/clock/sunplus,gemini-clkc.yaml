@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/clock/sunplus,gemini-clkc.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Sunplus GEMINI 8368-U PLL and divider block
+
+maintainers:
+  - Ryan Murray <81541646+RyanTheTide@users.noreply.github.com>
+
+description:
+  Two PLLs run from the 27 MHz crystal. PLLC feeds the CPU. PLLH feeds the
+  system clock and a set of selectable dividers for the peripherals. The clock
+  gates are in a different register block. The clock IDs are defined in
+  <dt-bindings/clock/sunplus,gemini-clkc.h>.
+
+properties:
+  compatible:
+    const: sunplus,gemini-clkc
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: 27 MHz crystal
+
+  '#clock-cells':
+    const: 1
+
+required:
+  - compatible
+  - reg
+  - clocks
+  - '#clock-cells'
+
+additionalProperties: false
+
+examples:
+  - |
+    clock-controller@9c000200 {
+      compatible = "sunplus,gemini-clkc";
+      reg = <0x9c000200 0x80>;
+      clocks = <&osc27m>;
+      #clock-cells = <1>;
+    };

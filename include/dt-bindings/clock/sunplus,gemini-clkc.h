@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause) */
+#ifndef _DT_BINDINGS_CLOCK_SUNPLUS_GEMINI_CLKC_H
+#define _DT_BINDINGS_CLOCK_SUNPLUS_GEMINI_CLKC_H
+
+#define GEMINI_CLK_PLLC		0
+#define GEMINI_CLK_PLLH		1
+#define GEMINI_CLK_SYSCLK	2
+#define GEMINI_CLK_DCG0		3
+#define GEMINI_CLK_DCG1		4
+#define GEMINI_CLK_DCG2		5
+#define GEMINI_CLK_DCG3		6
+#define GEMINI_CLK_DCG4		7
+#define GEMINI_CLK_DCG5		8
+#define GEMINI_CLK_DCG6		9
+
+#endif
