@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config DRM_SUNPLUS_GEMINI
+	tristate "DRM support for the Sunplus GEMINI 8368-U"
+	depends on DRM && OF
+	depends on ARCH_SUNPLUS || COMPILE_TEST
+	select DRM_KMS_HELPER
+	select DRM_GEM_DMA_HELPER
+	help
+	  Choose this option if you have a Sunplus GEMINI 8368-U SoC and
+	  want to use its display. The panel has to be set up by the boot
+	  loader.
+
+	  If M is selected the module will be called gemini-drm.
