@@ -175,6 +175,15 @@
 			status = "disabled";
 		};
 
+		gpu: gpu@9c110000 {
+			compatible = "vivante,gc";
+			reg = <0x9c110000 0x800>;
+			interrupts = <GIC_SPI 15 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clkc GEMINI_CLK_SYSCLK>,
+				 <&clkc GEMINI_CLK_DCG4>;
+			clock-names = "bus", "core";
+		};
+
 		gic: interrupt-controller@9f101000 {
 			compatible = "arm,cortex-a7-gic";
 			reg = <0x9f101000 0x1000>,
