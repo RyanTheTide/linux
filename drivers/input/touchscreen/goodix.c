@@ -401,6 +401,25 @@ static void goodix_ts_report_pen_up(struct goodix_ts_data *ts)
 	input_sync(ts->input_pen);
 }
 
+/* Returns false if the contact belongs to a button printed beside the screen */
+static bool goodix_ts_report_contact(struct goodix_ts_data *ts, int id,
+				     int input_x, int input_y)
+{
+	struct input_mt_pos pos;
+
+	touchscreen_set_mt_pos(&pos, &ts->prop, input_x, input_y);
+	if (touch_overlay_process_contact(&ts->touch_overlay_list,
+					  ts->input_dev, &pos, id))
+		return false;
+
+	input_mt_slot(ts->input_dev, id);
+	input_mt_report_slot_state(ts->input_dev, MT_TOOL_FINGER, true);
+	input_report_abs(ts->input_dev, ABS_MT_POSITION_X, pos.x);
+	input_report_abs(ts->input_dev, ABS_MT_POSITION_Y, pos.y);
+
+	return true;
+}
+
 static void goodix_ts_report_touch_8b(struct goodix_ts_data *ts, u8 *coor_data)
 {
 	int id = coor_data[0] & 0x0F;
@@ -408,10 +427,9 @@ static void goodix_ts_report_touch_8b(struct goodix_ts_data *ts, u8 *coor_data)
 	int input_y = get_unaligned_le16(&coor_data[3]);
 	int input_w = get_unaligned_le16(&coor_data[5]);
 
-	input_mt_slot(ts->input_dev, id);
-	input_mt_report_slot_state(ts->input_dev, MT_TOOL_FINGER, true);
-	touchscreen_report_pos(ts->input_dev, &ts->prop,
-			       input_x, input_y, true);
+	if (!goodix_ts_report_contact(ts, id, input_x, input_y))
+		return;
+
 	input_report_abs(ts->input_dev, ABS_MT_TOUCH_MAJOR, input_w);
 	input_report_abs(ts->input_dev, ABS_MT_WIDTH_MAJOR, input_w);
 }
@@ -423,10 +441,9 @@ static void goodix_ts_report_touch_9b(struct goodix_ts_data *ts, u8 *coor_data)
 	int input_y = get_unaligned_le16(&coor_data[5]);
 	int input_w = get_unaligned_le16(&coor_data[7]);
 
-	input_mt_slot(ts->input_dev, id);
-	input_mt_report_slot_state(ts->input_dev, MT_TOOL_FINGER, true);
-	touchscreen_report_pos(ts->input_dev, &ts->prop,
-			       input_x, input_y, true);
+	if (!goodix_ts_report_contact(ts, id, input_x, input_y))
+		return;
+
 	input_report_abs(ts->input_dev, ABS_MT_TOUCH_MAJOR, input_w);
 	input_report_abs(ts->input_dev, ABS_MT_WIDTH_MAJOR, input_w);
 }
@@ -495,6 +512,7 @@ static void goodix_process_events(struct goodix_ts_data *ts)
 				&point_data[1 + ts->contact_size * i]);
 
 sync:
+	touch_overlay_sync_frame(&ts->touch_overlay_list, ts->input_dev);
 	input_mt_sync_frame(ts->input_dev);
 	input_sync(ts->input_dev);
 }
@@ -1213,6 +1231,24 @@ retry_read_config:
 			"Applying 'inverted x screen' quirk\n");
 	}
 
+	error = touch_overlay_map(&ts->touch_overlay_list, ts->input_dev);
+	if (error) {
+		dev_err(&ts->client->dev, "Failed to map the touch overlay: %d\n",
+			error);
+		return error;
+	}
+
+	if (touch_overlay_mapped_touchscreen(&ts->touch_overlay_list)) {
+		u16 max_x, max_y;
+
+		touch_overlay_get_touchscreen_abs(&ts->touch_overlay_list,
+						  &max_x, &max_y);
+		input_set_abs_params(ts->input_dev, ABS_MT_POSITION_X, 0, max_x,
+				     0, 0);
+		input_set_abs_params(ts->input_dev, ABS_MT_POSITION_Y, 0, max_y,
+				     0, 0);
+	}
+
 	error = input_mt_init_slots(ts->input_dev, ts->max_touch_num,
 				    INPUT_MT_DIRECT | INPUT_MT_DROP_UNUSED);
 	if (error) {
@@ -1325,6 +1361,7 @@ static int goodix_ts_probe(struct i2c_client *client)
 
 	ts->client = client;
 	i2c_set_clientdata(client, ts);
+	INIT_LIST_HEAD(&ts->touch_overlay_list);
 	init_completion(&ts->firmware_loading_complete);
 	ts->contact_size = GOODIX_CONTACT_SIZE;
 

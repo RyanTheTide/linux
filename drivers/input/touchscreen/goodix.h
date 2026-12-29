@@ -6,6 +6,7 @@
 #include <linux/i2c.h>
 #include <linux/input.h>
 #include <linux/input/mt.h>
+#include <linux/input/touch-overlay.h>
 #include <linux/input/touchscreen.h>
 #include <linux/regulator/consumer.h>
 
@@ -80,6 +81,7 @@ struct goodix_ts_data {
 	const struct goodix_chip_data *chip;
 	const char *firmware_name;
 	struct touchscreen_properties prop;
+	struct list_head touch_overlay_list;
 	unsigned int max_touch_num;
 	unsigned int int_trigger_type;
 	struct regulator *avdd28;
