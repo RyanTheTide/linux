@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/display/sunplus,gemini-display.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Sunplus GEMINI 8368-U display controller
+
+maintainers:
+  - Ryan Murray <81541646+RyanTheTide@users.noreply.github.com>
+
+description:
+  The OSD layer of the display controller. The timing generator and the panel
+  have to be set up by the boot loader.
+
+properties:
+  compatible:
+    const: sunplus,gemini-display
+
+  reg:
+    items:
+      - description: OSD registers
+      - description: Timing generator registers
+
+  reg-names:
+    items:
+      - const: osd
+      - const: tgen
+
+required:
+  - compatible
+  - reg
+  - reg-names
+
+additionalProperties: false
+
+examples:
+  - |
+    display@9c006300 {
+        compatible = "sunplus,gemini-display";
+        reg = <0x9c006300 0x80>,
+              <0x9c006a80 0x80>;
+        reg-names = "osd", "tgen";
+    };
