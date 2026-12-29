@@ -130,7 +130,10 @@ static void sunplus_set_mctrl(struct uart_port *port, unsigned int mctrl)
 
 static unsigned int sunplus_get_mctrl(struct uart_port *port)
 {
-	unsigned int mcr, ret = 0;
+	unsigned int mcr, ret;
+
+	/* CTS and DSR are not reported, so they are permanently active */
+	ret = TIOCM_CTS | TIOCM_DSR;
 
 	mcr = readl(port->membase + SUP_UART_MCR);
 
