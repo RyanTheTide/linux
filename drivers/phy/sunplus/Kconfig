@@ -10,3 +10,13 @@ config PHY_SUNPLUS_USB
 	  and synchronous signals, various power down modes including
 	  operating, partial and suspend modes, and high-speed,
 	  full-speed and low-speed data transfer.
+
+config PHY_SUNPLUS_GEMINI_USB
+	tristate "Sunplus GEMINI 8368-U USB 2.0 PHY driver"
+	depends on OF && (ARCH_SUNPLUS || COMPILE_TEST)
+	select GENERIC_PHY
+	help
+	  Enable this to support the two USB 2.0 PHY ports of the Sunplus
+	  GEMINI 8368-U SoC. The driver powers up the PHYs, applies the
+	  calibration values stored in the OTP and switches the dual-role
+	  port to host mode.
