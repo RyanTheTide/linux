@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+/*
+ * Device Tree Source for the Pioneer DMH-A5450BT multimedia receiver
+ */
+
+/dts-v1/;
+
+#include "sunplus-gemini-8368u.dtsi"
+
+/ {
+	model = "Pioneer DMH-A5450BT";
+	compatible = "pioneer,dmh-a5450bt", "sunplus,gemini-8368u";
+
+	aliases {
+		i2c0 = &i2c0;
+	};
+
+	chosen {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		framebuffer@2c11000 {
+			compatible = "simple-framebuffer";
+			reg = <0x02c11000 0x177000>;
+			width = <800>;
+			height = <480>;
+			stride = <3200>;
+			format = "a8r8g8b8";
+		};
+	};
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x00000000 0x08000000>;
+	};
+
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		/* Used by the display and by the second processor */
+		coproc@2c00000 {
+			reg = <0x02c00000 0x01100000>;
+			no-map;
+		};
+
+		media@4000000 {
+			reg = <0x04000000 0x00800000>;
+			no-map;
+		};
+	};
+};
+
+&ehci0 {
+	status = "okay";
+};
+
+&ehci1 {
+	status = "okay";
+};
+
+&i2c0 {
+	clock-frequency = <100000>;
+	status = "okay";
+
+	/* The interrupt line is not described yet, the driver polls */
+	touchscreen@14 {
+		compatible = "goodix,gt911";
+		reg = <0x14>;
+		touchscreen-size-x = <1024>;
+		touchscreen-size-y = <600>;
+		touchscreen-inverted-x;
+	};
+};
+
+&ohci0 {
+	status = "okay";
+};
+
+&ohci1 {
+	status = "okay";
+};
+
+&usbphy {
+	status = "okay";
+};
