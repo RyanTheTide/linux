@@ -5,6 +5,9 @@
 
 /dts-v1/;
 
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+
 #include "sunplus-gemini-8368u.dtsi"
 
 / {
@@ -13,6 +16,9 @@
 
 	aliases {
 		i2c0 = &i2c0;
+		serial1 = &uart1;
+		serial2 = &uart2;
+		serial3 = &uart3;
 	};
 
 	chosen {
@@ -77,9 +83,66 @@
 	touchscreen@14 {
 		compatible = "goodix,gt911";
 		reg = <0x14>;
-		touchscreen-size-x = <1024>;
-		touchscreen-size-y = <600>;
+		reset-gpios = <&gpio 8 GPIO_ACTIVE_HIGH>;
+		irq-gpios = <&gpio 7 GPIO_ACTIVE_HIGH>;
+		touchscreen-size-x = <850>;
+		touchscreen-size-y = <480>;
 		touchscreen-inverted-x;
+
+		/* The five symbols beside the screen are part of the glass */
+		touch-overlay {
+			segment-screen {
+				x-origin = <50>;
+				y-origin = <0>;
+				x-size = <800>;
+				y-size = <480>;
+			};
+
+			segment-power {
+				label = "power";
+				linux,code = <KEY_POWER>;
+				x-origin = <0>;
+				y-origin = <0>;
+				x-size = <50>;
+				y-size = <30>;
+			};
+
+			segment-home {
+				label = "home";
+				linux,code = <KEY_HOME>;
+				x-origin = <0>;
+				y-origin = <30>;
+				x-size = <50>;
+				y-size = <42>;
+			};
+
+			segment-voice {
+				label = "voice";
+				linux,code = <KEY_VOICECOMMAND>;
+				x-origin = <0>;
+				y-origin = <72>;
+				x-size = <50>;
+				y-size = <39>;
+			};
+
+			segment-volume-up {
+				label = "volume up";
+				linux,code = <KEY_VOLUMEUP>;
+				x-origin = <0>;
+				y-origin = <111>;
+				x-size = <50>;
+				y-size = <37>;
+			};
+
+			segment-volume-down {
+				label = "volume down";
+				linux,code = <KEY_VOLUMEDOWN>;
+				x-origin = <0>;
+				y-origin = <148>;
+				x-size = <50>;
+				y-size = <60>;
+			};
+		};
 	};
 };
 
@@ -88,6 +151,25 @@
 };
 
 &ohci1 {
+	status = "okay";
+};
+
+/* Power controller */
+&uart1 {
+	status = "okay";
+};
+
+&uart2 {
+	status = "okay";
+
+	bluetooth {
+		compatible = "realtek,rtl8821cs-bt", "realtek,rtl8723bs-bt";
+		enable-gpios = <&gpio 88 GPIO_ACTIVE_HIGH>;
+	};
+};
+
+/* GPS receiver, 115200 baud */
+&uart3 {
 	status = "okay";
 };
 

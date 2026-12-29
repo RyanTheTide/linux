@@ -30,6 +30,13 @@
 		clock-output-names = "osc27m";
 	};
 
+	uartclk: clock-270000000 {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <270000000>;
+		clock-output-names = "uartclk";
+	};
+
 	timer {
 		compatible = "arm,armv7-timer";
 		interrupts = <GIC_PPI 13 (GIC_CPU_MASK_SIMPLE(1) | IRQ_TYPE_LEVEL_LOW)>,
@@ -57,6 +64,38 @@
 			      <0x9c0032e4 0xc>;
 			gpio-controller;
 			#gpio-cells = <2>;
+		};
+
+		uart2: serial@9c000800 {
+			compatible = "sunplus,gemini-uart", "sunplus,sp7021-uart";
+			reg = <0x9c000800 0x80>;
+			interrupts = <GIC_SPI 67 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&uartclk>;
+			status = "disabled";
+		};
+
+		uart3: serial@9c000880 {
+			compatible = "sunplus,gemini-uart", "sunplus,sp7021-uart";
+			reg = <0x9c000880 0x80>;
+			interrupts = <GIC_SPI 68 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&uartclk>;
+			status = "disabled";
+		};
+
+		uart0: serial@9c000900 {
+			compatible = "sunplus,gemini-uart", "sunplus,sp7021-uart";
+			reg = <0x9c000900 0x80>;
+			interrupts = <GIC_SPI 65 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&uartclk>;
+			status = "disabled";
+		};
+
+		uart1: serial@9c000980 {
+			compatible = "sunplus,gemini-uart", "sunplus,sp7021-uart";
+			reg = <0x9c000980 0x80>;
+			interrupts = <GIC_SPI 66 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&uartclk>;
+			status = "disabled";
 		};
 
 		audio: audio@9c001e00 {
