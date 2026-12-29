@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/phy/sunplus,gemini-usb2-phy.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Sunplus GEMINI 8368-U USB 2.0 PHY
+
+maintainers:
+  - Ryan Murray <81541646+RyanTheTide@users.noreply.github.com>
+
+properties:
+  compatible:
+    const: sunplus,gemini-usb2-phy
+
+  reg:
+    items:
+      - description: PHY registers of port 0
+      - description: PHY registers of port 1
+      - description: MOON0 registers, clock enables and resets
+      - description: MOON3 registers, USB role selection
+      - description: Q-channel registers, bus access control
+      - description: OTP registers, calibration values
+
+  reg-names:
+    items:
+      - const: uphy0
+      - const: uphy1
+      - const: moon0
+      - const: moon3
+      - const: qch
+      - const: otp
+
+  "#phy-cells":
+    const: 1
+    description: The cell is the number of the port, 0 or 1.
+
+required:
+  - compatible
+  - reg
+  - reg-names
+  - "#phy-cells"
+
+additionalProperties: false
+
+examples:
+  - |
+    usb-phy@9c004a80 {
+        compatible = "sunplus,gemini-usb2-phy";
+        reg = <0x9c004a80 0x80>,
+              <0x9c004b00 0x80>,
+              <0x9c000000 0x80>,
+              <0x9c000180 0x20>,
+              <0x9c000f00 0x20>,
+              <0x9c00af00 0x20>;
+        reg-names = "uphy0", "uphy1", "moon0", "moon3", "qch", "otp";
+        #phy-cells = <1>;
+    };
