@@ -58,6 +58,7 @@ properties:
   touchscreen-size-x: true
   touchscreen-size-y: true
   touchscreen-swapped-x-y: true
+  touch-overlay: true
 
 additionalProperties: false
 
