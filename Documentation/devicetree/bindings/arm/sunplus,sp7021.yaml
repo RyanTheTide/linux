@@ -18,11 +18,16 @@ properties:
   $nodename:
     const: '/'
   compatible:
-    items:
-      - enum:
-          - sunplus,sp7021-achip
-          - sunplus,sp7021-demo-v3
-      - const: sunplus,sp7021
+    oneOf:
+      - items:
+          - enum:
+              - sunplus,sp7021-achip
+              - sunplus,sp7021-demo-v3
+          - const: sunplus,sp7021
+      - items:
+          - enum:
+              - pioneer,dmh-a5450bt
+          - const: sunplus,gemini-8368u
 
 additionalProperties: true
 
