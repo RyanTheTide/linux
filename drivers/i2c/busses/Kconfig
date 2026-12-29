@@ -1211,6 +1211,18 @@ config I2C_SUN6I_P2WI
 	  This interface is used to connect to specific PMIC devices (like the
 	  AXP221).
 
+config I2C_SUNPLUS_GEMINI
+	tristate "Sunplus GEMINI 8368-U I2C master"
+	depends on ARCH_SUNPLUS || COMPILE_TEST
+	select MFD_SYSCON
+	select REGMAP_MMIO
+	help
+	  If you say yes to this option, support will be included for the
+	  I2C master controller found in the Sunplus GEMINI 8368-U SoC.
+
+	  This driver can also be built as a module. If so, the module
+	  will be called i2c-sunplus-gemini.
+
 config I2C_SYNQUACER
 	tristate "Socionext SynQuacer I2C controller"
 	depends on ARCH_SYNQUACER || COMPILE_TEST
