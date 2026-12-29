@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/sound/sunplus,gemini-audio.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Sunplus GEMINI 8368-U audio block
+
+maintainers:
+  - Ryan Murray <81541646+RyanTheTide@users.noreply.github.com>
+
+description:
+  The block reads and writes ring buffers in memory by itself. It contains the
+  mixer and the converters for the analog inputs and outputs.
+
+properties:
+  compatible:
+    const: sunplus,gemini-audio
+
+  reg:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+
+additionalProperties: false
+
+examples:
+  - |
+    audio@9c001e00 {
+        compatible = "sunplus,gemini-audio";
+        reg = <0x9c001e00 0x500>;
+    };
