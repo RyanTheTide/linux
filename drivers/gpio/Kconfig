@@ -750,6 +750,14 @@ config GPIO_STP_XWAY
 	  Some of the GPIOs/LEDs can be auto updated by the SoC with DSL and
 	  phy status.
 
+config GPIO_SUNPLUS_GEMINI
+	tristate "Sunplus GEMINI 8368-U GPIO support"
+	depends on ARCH_SUNPLUS || COMPILE_TEST
+	depends on HAS_IOMEM
+	help
+	  Say yes here to support the GPIO controller of the Sunplus
+	  GEMINI 8368-U SoC.
+
 config GPIO_SYSCON
 	tristate "GPIO based on SYSCON"
 	depends on MFD_SYSCON && OF
