@@ -89,6 +89,15 @@ config SND_DUMMY
 	  To compile this driver as a module, choose M here: the module
 	  will be called snd-dummy.
 
+config SND_SUNPLUS_GEMINI
+	tristate "Sunplus GEMINI 8368-U audio"
+	depends on ARCH_SUNPLUS || COMPILE_TEST
+	depends on HAS_IOMEM && OF
+	select SND_PCM
+	help
+	  Say Y or M here to support audio playback and recording on the
+	  Sunplus GEMINI 8368-U SoC.
+
 config SND_ALOOP
 	tristate "Generic loopback driver (PCM)"
 	select SND_PCM

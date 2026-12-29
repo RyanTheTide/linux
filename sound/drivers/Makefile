@@ -26,3 +26,6 @@ obj-$(CONFIG_SND_MTS64) += snd-mts64.o
 obj-$(CONFIG_SND_PORTMAN2X4) += snd-portman2x4.o
 
 obj-$(CONFIG_SND) += opl3/ opl4/ mpu401/ vx/ pcsp/
+
+snd-sunplus-gemini-y := sunplus-gemini.o
+obj-$(CONFIG_SND_SUNPLUS_GEMINI) += snd-sunplus-gemini.o
