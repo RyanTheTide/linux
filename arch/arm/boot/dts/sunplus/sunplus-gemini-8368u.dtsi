@@ -3,6 +3,7 @@
  * Device Tree Source for the Sunplus GEMINI 8368-U
  */
 
+#include <dt-bindings/clock/sunplus,gemini-clkc.h>
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/interrupt-controller/irq.h>
 
@@ -30,13 +31,6 @@
 		clock-output-names = "osc27m";
 	};
 
-	uartclk: clock-270000000 {
-		compatible = "fixed-clock";
-		#clock-cells = <0>;
-		clock-frequency = <270000000>;
-		clock-output-names = "uartclk";
-	};
-
 	timer {
 		compatible = "arm,armv7-timer";
 		interrupts = <GIC_PPI 13 (GIC_CPU_MASK_SIMPLE(1) | IRQ_TYPE_LEVEL_LOW)>,
@@ -58,6 +52,13 @@
 			reg = <0x9c000000 0x80>;
 		};
 
+		clkc: clock-controller@9c000200 {
+			compatible = "sunplus,gemini-clkc";
+			reg = <0x9c000200 0x80>;
+			clocks = <&osc27m>;
+			#clock-cells = <1>;
+		};
+
 		gpio: gpio@9c000300 {
 			compatible = "sunplus,gemini-gpio";
 			reg = <0x9c000300 0x80>,
@@ -70,7 +71,7 @@
 			compatible = "sunplus,gemini-uart", "sunplus,sp7021-uart";
 			reg = <0x9c000800 0x80>;
 			interrupts = <GIC_SPI 67 IRQ_TYPE_LEVEL_HIGH>;
-			clocks = <&uartclk>;
+			clocks = <&clkc GEMINI_CLK_SYSCLK>;
 			status = "disabled";
 		};
 
@@ -78,7 +79,7 @@
 			compatible = "sunplus,gemini-uart", "sunplus,sp7021-uart";
 			reg = <0x9c000880 0x80>;
 			interrupts = <GIC_SPI 68 IRQ_TYPE_LEVEL_HIGH>;
-			clocks = <&uartclk>;
+			clocks = <&clkc GEMINI_CLK_SYSCLK>;
 			status = "disabled";
 		};
 
@@ -86,7 +87,7 @@
 			compatible = "sunplus,gemini-uart", "sunplus,sp7021-uart";
 			reg = <0x9c000900 0x80>;
 			interrupts = <GIC_SPI 65 IRQ_TYPE_LEVEL_HIGH>;
-			clocks = <&uartclk>;
+			clocks = <&clkc GEMINI_CLK_SYSCLK>;
 			status = "disabled";
 		};
 
@@ -94,7 +95,7 @@
 			compatible = "sunplus,gemini-uart", "sunplus,sp7021-uart";
 			reg = <0x9c000980 0x80>;
 			interrupts = <GIC_SPI 66 IRQ_TYPE_LEVEL_HIGH>;
-			clocks = <&uartclk>;
+			clocks = <&clkc GEMINI_CLK_SYSCLK>;
 			status = "disabled";
 		};
 
