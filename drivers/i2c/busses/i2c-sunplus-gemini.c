@@ -104,6 +104,7 @@
 #define I2CM_RX_OVERFLOW_INT_MASK	0xffffffffU
 #define I2CM_TX_EMPTY_THRESHOLD		4U	/* 4 dwords = 16 bytes */
 #define I2CM_XFER_TIMEOUT_MS		500U
+#define I2CM_STOP_US			50U	/* a few bit times at 100 kHz */
 
 enum sp_i2cm_state {
 	SP_I2CM_IDLE = 0,
@@ -218,13 +219,11 @@ static void sp_i2cm_handle_write_irq(struct sp_i2cm_dev *i2c, u32 status)
 	u32 i;
 
 	if (status & I2CM_INT_ADDRESS_NACK) {
-		sp_i2cm_hw_reset(i2c);
 		sp_i2cm_finish_locked(i2c, -ENXIO);
 		return;
 	}
 
 	if (status & I2CM_INT_DATA_NACK) {
-		sp_i2cm_hw_reset(i2c);
 		sp_i2cm_finish_locked(i2c, -EIO);
 		return;
 	}
@@ -308,13 +307,11 @@ static void sp_i2cm_handle_read_irq(struct sp_i2cm_dev *i2c, u32 status,
 				    u32 overflow)
 {
 	if (status & I2CM_INT_ADDRESS_NACK) {
-		sp_i2cm_hw_reset(i2c);
 		sp_i2cm_finish_locked(i2c, -ENXIO);
 		return;
 	}
 
 	if (status & I2CM_INT_DATA_NACK) {
-		sp_i2cm_hw_reset(i2c);
 		sp_i2cm_finish_locked(i2c, -EIO);
 		return;
 	}
@@ -325,10 +322,16 @@ static void sp_i2cm_handle_read_irq(struct sp_i2cm_dev *i2c, u32 status,
 		return;
 	}
 
-	if (overflow) {
-		sp_i2cm_hw_reset(i2c);
-		sp_i2cm_finish_locked(i2c, -EIO);
-		return;
+	/*
+	 * The interrupt came too late and data is lost. Let the transfer run to
+	 * its end, stopping in the middle would leave the bus busy.
+	 */
+	if (overflow && !i2c->err) {
+		i2c->err = -EAGAIN;
+		i2c->burst_cnt = 0;
+		i2c->burst_rem = 0;
+		writel(0, i2c->regs + I2CM_INT_EN1);
+		writel(0, i2c->regs + I2CM_INT_EN2);
 	}
 
 	if (i2c->burst_cnt > 0)
@@ -351,7 +354,7 @@ static void sp_i2cm_handle_read_irq(struct sp_i2cm_dev *i2c, u32 status,
 			i2c->pos += i2c->burst_rem;
 		}
 
-		sp_i2cm_finish_locked(i2c, 0);
+		sp_i2cm_finish_locked(i2c, i2c->err);
 	}
 }
 
@@ -392,6 +395,13 @@ static int sp_i2cm_wait_done(struct sp_i2cm_dev *i2c)
 
 	time_left = wait_for_completion_timeout(&i2c->done,
 						msecs_to_jiffies(I2CM_XFER_TIMEOUT_MS));
+
+	/*
+	 * The STOP condition follows after the interrupt. A reset before that
+	 * leaves the bus busy and the next transfers to any device fail.
+	 */
+	if (time_left)
+		usleep_range(I2CM_STOP_US, 2 * I2CM_STOP_US);
 
 	spin_lock_irqsave(&i2c->lock, flags);
 	if (!time_left) {
@@ -435,6 +445,7 @@ static int sp_i2cm_xfer_write(struct sp_i2cm_dev *i2c, u16 addr,
 	i2c->err = 0;
 
 	sp_i2cm_hw_reset(i2c);
+	sp_i2cm_status_clear(i2c, I2CM_CTL1_ALL_CLR);
 	sp_i2cm_set_bus_freq(i2c);
 
 	ctl0 = readl(i2c->regs + I2CM_CONTROL0);
@@ -506,6 +517,7 @@ static int sp_i2cm_xfer_read(struct sp_i2cm_dev *i2c, u16 addr,
 	i2c->err = 0;
 
 	sp_i2cm_hw_reset(i2c);
+	sp_i2cm_status_clear(i2c, I2CM_CTL1_ALL_CLR);
 	sp_i2cm_set_bus_freq(i2c);
 
 	ctl0 = readl(i2c->regs + I2CM_CONTROL0);
@@ -753,6 +765,7 @@ static int sp_i2cm_probe(struct platform_device *pdev)
 		sizeof(i2c->adap.name));
 	i2c->adap.owner = THIS_MODULE;
 	i2c->adap.algo = &sp_i2cm_algo;
+	i2c->adap.retries = 3;
 	i2c->adap.quirks = &sp_i2cm_quirks;
 	i2c->adap.algo_data = i2c;
 	i2c->adap.dev.parent = dev;
