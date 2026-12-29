@@ -83,6 +83,14 @@
 			status = "disabled";
 		};
 
+		display: display@9c006300 {
+			compatible = "sunplus,gemini-display";
+			reg = <0x9c006300 0x80>,
+			      <0x9c006a80 0x80>;
+			reg-names = "osd", "tgen";
+			status = "disabled";
+		};
+
 		ohci0: usb@9c102080 {
 			compatible = "generic-ohci";
 			reg = <0x9c102080 0x80>;
