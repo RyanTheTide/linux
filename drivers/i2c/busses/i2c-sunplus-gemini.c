@@ -338,6 +338,12 @@ static void sp_i2cm_handle_read_irq(struct sp_i2cm_dev *i2c, u32 status,
 		sp_i2cm_drain_rx_bursts(i2c);
 
 	if (status & I2CM_INT_DONE) {
+		/* A block is missing, do not pass on an incomplete buffer */
+		if (i2c->burst_cnt > 0) {
+			sp_i2cm_finish_locked(i2c, -EAGAIN);
+			return;
+		}
+
 		if (i2c->burst_rem > 0) {
 			u8 tmp[I2CM_RX_BURST_BYTES];
 			u32 dwords = DIV_ROUND_UP(i2c->burst_rem, 4);
@@ -366,8 +372,12 @@ static irqreturn_t sp_i2cm_irq(int irq, void *dev_id)
 
 	spin_lock_irqsave(&i2c->lock, flags);
 
+	/*
+	 * Clear only what was seen. A transfer may finish right after the read,
+	 * and clearing that as well would lose the interrupt.
+	 */
 	status = readl(i2c->regs + I2CM_INTERRUPT);
-	sp_i2cm_status_clear(i2c, I2CM_CTL1_ALL_CLR);
+	sp_i2cm_status_clear(i2c, status & I2CM_CTL1_ALL_CLR);
 	overflow = readl(i2c->regs + I2CM_STATUS4);
 
 	switch (i2c->state) {
