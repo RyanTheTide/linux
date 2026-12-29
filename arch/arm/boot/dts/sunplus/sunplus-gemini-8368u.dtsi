@@ -51,6 +51,14 @@
 			reg = <0x9c000000 0x80>;
 		};
 
+		gpio: gpio@9c000300 {
+			compatible = "sunplus,gemini-gpio";
+			reg = <0x9c000300 0x80>,
+			      <0x9c0032e4 0xc>;
+			gpio-controller;
+			#gpio-cells = <2>;
+		};
+
 		i2c0: i2c@9c004600 {
 			compatible = "sunplus,gemini-i2cm";
 			reg = <0x9c004600 0x80>;
