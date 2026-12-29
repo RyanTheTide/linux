@@ -12,10 +12,23 @@ maintainers:
 
 allOf:
   - $ref: serial.yaml#
+  - if:
+      not:
+        properties:
+          compatible:
+            contains:
+              const: sunplus,gemini-uart
+    then:
+      required:
+        - resets
 
 properties:
   compatible:
-    const: sunplus,sp7021-uart
+    oneOf:
+      - const: sunplus,sp7021-uart
+      - items:
+          - const: sunplus,gemini-uart
+          - const: sunplus,sp7021-uart
 
   reg:
     maxItems: 1
@@ -34,9 +47,8 @@ required:
   - reg
   - interrupts
   - clocks
-  - resets
 
-additionalProperties: false
+unevaluatedProperties: false
 
 examples:
   - |
