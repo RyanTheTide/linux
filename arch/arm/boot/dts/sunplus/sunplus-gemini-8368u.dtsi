@@ -59,6 +59,12 @@
 			#gpio-cells = <2>;
 		};
 
+		audio: audio@9c001e00 {
+			compatible = "sunplus,gemini-audio";
+			reg = <0x9c001e00 0x500>;
+			status = "disabled";
+		};
+
 		i2c0: i2c@9c004600 {
 			compatible = "sunplus,gemini-i2cm";
 			reg = <0x9c004600 0x80>;
