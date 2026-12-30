@@ -38,6 +38,7 @@
 #define AUD_FIFO_LENGTH(n)	(0x204 + (n) * 0x10)
 #define AUD_FIFO_PTR(n)		(0x208 + (n) * 0x10)
 #define AUD_FIFO_PTR_MASK	GENMASK(23, 0)
+#define AUD_FIFO_LEVEL(n)	(0x20c + (n) * 0x10)	/* bytes left to play */
 #define AUD_MASTER_GAIN		0x380
 #define AUD_MASTER_GAIN_UNITY	0x80000000U
 #define AUD_PCM_GAIN_A0		0x3c4	/* one byte per channel, 0x80 is 0 dB */
@@ -45,6 +46,7 @@
 #define AUD_BUFFER_BYTES	(96 * 1024)
 /* The pointer of a capture fifo runs ahead of the samples in memory */
 #define AUD_CAPTURE_LAG		(32 * 6)
+#define AUD_LOST_BYTES		(128 * 6)	/* more than two bursts of doubt */
 
 enum gemini_snd_stream_id {
 	GEMINI_SND_FRONT,		/* playback, front speakers */
@@ -73,6 +75,9 @@ struct gemini_snd_stream {
 	struct snd_dma_buffer buffer;	/* managed by the device, not by the core */
 	bool running;
 	bool lagging;			/* capture: nothing safe to read yet */
+	u32 vendor_base;		/* shared mode: what the firmware had set up */
+	u32 vendor_length;
+	bool vendor_enabled;
 };
 
 struct gemini_snd {
@@ -80,6 +85,7 @@ struct gemini_snd {
 	spinlock_t lock;	/* registers shared by all streams */
 	struct gemini_snd_stream stream[GEMINI_SND_STREAMS];
 	u8 volume[2];
+	bool shared;		/* the vendor firmware runs the block, we only borrow fifos */
 };
 
 static struct gemini_snd_stream *
@@ -94,6 +100,14 @@ gemini_snd_get_stream(struct snd_pcm_substream *substream)
 	return &g->stream[substream->pcm->device ? GEMINI_SND_MONITOR :
 						   GEMINI_SND_ADC];
 }
+
+static bool shared;
+module_param(shared, bool, 0444);
+MODULE_PARM_DESC(shared, "the vendor firmware on the second processor keeps running the block");
+
+static unsigned int made_up;
+module_param(made_up, uint, 0444);
+MODULE_PARM_DESC(made_up, "how often an amount lost to the vendor firmware was added again");
 
 static const struct snd_pcm_hardware gemini_snd_hw = {
 	.info = SNDRV_PCM_INFO_INTERLEAVED | SNDRV_PCM_INFO_MMAP |
@@ -112,6 +126,35 @@ static const struct snd_pcm_hardware gemini_snd_hw = {
 	.periods_max = 128,
 };
 
+/*
+ * AUD_DELTA and AUD_INC are shared with the vendor firmware, and there is no
+ * lock between the processors: when it writes its amount between our two
+ * writes, ours is lost. The fifo then runs empty while ALSA takes it for full,
+ * and nothing ever moves again. Compare the levels and add what is missing.
+ */
+static void gemini_snd_make_up(struct gemini_snd_stream *g)
+{
+	struct snd_pcm_runtime *runtime = g->substream->runtime;
+	u32 enabled, val, level;
+	ssize_t missing;
+
+	guard(spinlock_irqsave)(&g->snd->lock);
+	level = readl(g->base + AUD_FIFO_LEVEL(g->fifo)) & AUD_FIFO_PTR_MASK;
+	missing = frames_to_bytes(runtime, snd_pcm_playback_hw_avail(runtime));
+	missing -= level;
+	if (missing < AUD_LOST_BYTES || missing > snd_pcm_lib_buffer_bytes(g->substream))
+		return;
+
+	enabled = readl(g->base + AUD_FIFO_ENABLE);
+	if (readl_poll_timeout_atomic(g->base + AUD_INC, val,
+				      !(val & enabled), 1, 100))
+		return;
+
+	writel(missing, g->base + AUD_DELTA);
+	writel(BIT(g->fifo), g->base + AUD_INC);
+	made_up++;
+}
+
 static enum hrtimer_restart gemini_snd_timer(struct hrtimer *timer)
 {
 	struct gemini_snd_stream *g = container_of(timer, struct gemini_snd_stream,
@@ -121,6 +164,10 @@ static enum hrtimer_restart gemini_snd_timer(struct hrtimer *timer)
 		return HRTIMER_NORESTART;
 
 	snd_pcm_period_elapsed(g->substream);
+	if (g->snd->shared &&
+	    g->substream->stream == SNDRV_PCM_STREAM_PLAYBACK &&
+	    READ_ONCE(g->running))
+		gemini_snd_make_up(g);
 	hrtimer_forward_now(timer, g->period);
 
 	return HRTIMER_RESTART;
@@ -181,6 +228,8 @@ static int gemini_snd_open(struct snd_pcm_substream *substream)
 	int ret;
 
 	runtime->hw = gemini_snd_hw;
+	runtime->hw.buffer_bytes_max = g->buffer.bytes;
+	runtime->hw.period_bytes_max = g->buffer.bytes / 2;
 	g->substream = substream;
 	snd_pcm_set_runtime_buffer(substream, &g->buffer);
 
@@ -197,8 +246,23 @@ static int gemini_snd_open(struct snd_pcm_substream *substream)
 					  SNDRV_PCM_HW_PARAM_PERIOD_SIZE, 8);
 }
 
+/* Hand a borrowed fifo back the way the firmware had it */
 static int gemini_snd_close(struct snd_pcm_substream *substream)
 {
+	struct gemini_snd_stream *g = gemini_snd_get_stream(substream);
+	u32 val;
+
+	if (!g->snd->shared)
+		return 0;
+
+	gemini_snd_enable(g, false);
+	writel(g->vendor_base, g->base + AUD_FIFO_BASE(g->fifo));
+	writel(g->vendor_length, g->base + AUD_FIFO_LENGTH(g->fifo));
+	writel(BIT(g->fifo), g->base + AUD_FIFO_RESET);
+	readl_poll_timeout(g->base + AUD_FIFO_RESET, val,
+			   !(val & BIT(g->fifo)), 10, 10000);
+	gemini_snd_enable(g, g->vendor_enabled);
+
 	return 0;
 }
 
@@ -304,6 +368,11 @@ static int gemini_snd_mmap(struct snd_pcm_substream *substream,
 			   struct vm_area_struct *vma)
 {
 	struct snd_dma_buffer *buffer = snd_pcm_get_dma_buf(substream);
+
+	if (gemini_snd_get_stream(substream)->snd->shared) {
+		vma->vm_page_prot = pgprot_writecombine(vma->vm_page_prot);
+		return vm_iomap_memory(vma, buffer->addr, buffer->bytes);
+	}
 
 	return dma_mmap_coherent(substream->pcm->card->dev, vma, buffer->area,
 				 buffer->addr, buffer->bytes);
@@ -456,6 +525,39 @@ static void gemini_snd_stop(void *data)
 	usleep_range(1000, 2000);
 }
 
+/*
+ * The firmware on the second processor mixes and drives the converters, the
+ * main processor only fills a fifo the firmware leaves idle. Its memory is the
+ * firmware's as well: use the whole pages inside it.
+ */
+static int gemini_snd_borrow(struct device *dev, struct gemini_snd *g)
+{
+	u32 base = readl(g->base + AUD_BASE_ADDR);
+	unsigned int i;
+
+	for (i = 0; i < GEMINI_SND_STREAMS; i++) {
+		struct gemini_snd_stream *stream = &g->stream[i];
+		phys_addr_t start, end;
+
+		stream->vendor_base = readl(g->base + AUD_FIFO_BASE(stream->fifo));
+		stream->vendor_length = readl(g->base + AUD_FIFO_LENGTH(stream->fifo));
+		stream->vendor_enabled = readl(g->base + AUD_FIFO_ENABLE) & BIT(stream->fifo);
+		start = PAGE_ALIGN(base + stream->vendor_base);
+		end = ALIGN_DOWN(base + stream->vendor_base + stream->vendor_length, PAGE_SIZE);
+		if (start >= end)
+			return dev_err_probe(dev, -EINVAL, "fifo %u has no memory\n", stream->fifo);
+
+		stream->offset = start - base;
+		stream->buffer.addr = start;
+		stream->buffer.bytes = end - start;
+		stream->buffer.area = devm_memremap(dev, start, end - start, MEMREMAP_WC);
+		if (IS_ERR(stream->buffer.area))
+			return PTR_ERR(stream->buffer.area);
+	}
+
+	return 0;
+}
+
 static int gemini_snd_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -463,8 +565,8 @@ static int gemini_snd_probe(struct platform_device *pdev)
 	struct gemini_snd *g;
 	struct snd_pcm *pcm[2];
 	unsigned int i, dir;
-	dma_addr_t dma;
-	void *buffer;
+	dma_addr_t dma = 0;
+	void *buffer = NULL;
 	int ret;
 
 	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32));
@@ -482,15 +584,21 @@ static int gemini_snd_probe(struct platform_device *pdev)
 	if (IS_ERR(g->base))
 		return PTR_ERR(g->base);
 
-	/* All ring buffers have to be close to a common base address */
-	buffer = dmam_alloc_coherent(dev, GEMINI_SND_STREAMS * AUD_BUFFER_BYTES,
-				     &dma, GFP_KERNEL);
-	if (!buffer)
-		return -ENOMEM;
+	g->shared = shared;
+	if (g->shared && !readl(g->base + AUD_FIFO_ENABLE))
+		return dev_err_probe(dev, -ENODEV, "the firmware does not run the sound block\n");
 
-	ret = devm_add_action_or_reset(dev, gemini_snd_stop, g);
-	if (ret)
-		return ret;
+	/* All ring buffers have to be close to a common base address */
+	if (!g->shared) {
+		buffer = dmam_alloc_coherent(dev, GEMINI_SND_STREAMS * AUD_BUFFER_BYTES,
+					     &dma, GFP_KERNEL);
+		if (!buffer)
+			return -ENOMEM;
+
+		ret = devm_add_action_or_reset(dev, gemini_snd_stop, g);
+		if (ret)
+			return ret;
+	}
 
 	for (i = 0; i < GEMINI_SND_STREAMS; i++) {
 		struct gemini_snd_stream *stream = &g->stream[i];
@@ -501,6 +609,17 @@ static int gemini_snd_probe(struct platform_device *pdev)
 		stream->fifo = gemini_snd_fifo[i];
 		hrtimer_setup(&stream->timer, gemini_snd_timer, CLOCK_MONOTONIC,
 			      HRTIMER_MODE_REL_SOFT);
+		if (g->shared)
+			continue;
+		stream->buffer.area = buffer + stream->offset;
+		stream->buffer.addr = dma + stream->offset;
+		stream->buffer.bytes = AUD_BUFFER_BYTES;
+	}
+
+	if (g->shared) {
+		ret = gemini_snd_borrow(dev, g);
+		if (ret)
+			return ret;
 	}
 
 	ret = snd_pcm_new(card, "GEMINI", 0, 1, 1, &pcm[0]);
@@ -516,26 +635,18 @@ static int gemini_snd_probe(struct platform_device *pdev)
 	for (i = 0; i < ARRAY_SIZE(pcm); i++) {
 		pcm[i]->private_data = g;
 		for (dir = 0; dir < 2; dir++) {
-			struct snd_pcm_substream *substream;
-			struct gemini_snd_stream *stream;
-
-			substream = pcm[i]->streams[dir].substream;
-			if (!substream)
-				continue;
-
-			stream = gemini_snd_get_stream(substream);
-			stream->buffer.area = buffer + stream->offset;
-			stream->buffer.addr = dma + stream->offset;
-			stream->buffer.bytes = AUD_BUFFER_BYTES;
-			snd_pcm_set_ops(pcm[i], dir, &gemini_snd_ops);
+			if (pcm[i]->streams[dir].substream)
+				snd_pcm_set_ops(pcm[i], dir, &gemini_snd_ops);
 		}
 	}
 
 	/* Stop everything the boot loader left running, start at -30 dB */
-	gemini_snd_cold_start(g);
-	writel(0, g->base + AUD_FIFO_ENABLE);
-	writel(dma, g->base + AUD_BASE_ADDR);
-	writel(AUD_MASTER_GAIN_UNITY, g->base + AUD_MASTER_GAIN);
+	if (!g->shared) {
+		gemini_snd_cold_start(g);
+		writel(0, g->base + AUD_FIFO_ENABLE);
+		writel(dma, g->base + AUD_BASE_ADDR);
+		writel(AUD_MASTER_GAIN_UNITY, g->base + AUD_MASTER_GAIN);
+	}
 	g->volume[0] = 4;
 	g->volume[1] = 4;
 	gemini_snd_set_volume(g);
