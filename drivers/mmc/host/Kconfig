@@ -23,6 +23,18 @@ config MMC_SUNPLUS
 
 	  If unsure, say N
 
+config MMC_SUNPLUS_SPSDV2
+	tristate "Sunplus GEMINI 8368-U SDIO Host Controller"
+	depends on ARCH_SUNPLUS || COMPILE_TEST
+	depends on OF
+	help
+	  This selects the second generation SD/SDIO host of the Sunplus
+	  GEMINI 8368-U. Boards use it for SDIO Wi-Fi modules. The eMMC host
+	  of other Sunplus SoCs is not compatible, see MMC_SUNPLUS.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called sunplus-spsdv2.
+
 config MMC_ARMMMCI
 	tristate "ARM AMBA Multimedia Card Interface support"
 	depends on ARM_AMBA
