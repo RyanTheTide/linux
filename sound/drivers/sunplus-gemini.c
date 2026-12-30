@@ -228,6 +228,19 @@ static int gemini_snd_prepare(struct snd_pcm_substream *substream)
 	return 0;
 }
 
+/* A stopped fifo holds its last sample: mute, or it stays at the output as DC */
+static void gemini_snd_set_volume(struct gemini_snd *g)
+{
+	bool on = READ_ONCE(g->stream[GEMINI_SND_FRONT].running);
+	u32 val;
+
+	guard(spinlock_irqsave)(&g->lock);
+	val = readl(g->base + AUD_PCM_GAIN_A0) & GENMASK(31, 16);
+	if (on)
+		val |= g->volume[1] << 8 | g->volume[0];
+	writel(val, g->base + AUD_PCM_GAIN_A0);
+}
+
 static int gemini_snd_trigger(struct snd_pcm_substream *substream, int cmd)
 {
 	struct gemini_snd_stream *g = gemini_snd_get_stream(substream);
@@ -235,11 +248,15 @@ static int gemini_snd_trigger(struct snd_pcm_substream *substream, int cmd)
 	switch (cmd) {
 	case SNDRV_PCM_TRIGGER_START:
 		WRITE_ONCE(g->running, true);
+		if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
+			gemini_snd_set_volume(g->snd);
 		gemini_snd_enable(g, true);
 		hrtimer_start(&g->timer, g->period, HRTIMER_MODE_REL_SOFT);
 		return gemini_snd_queue(g);
 	case SNDRV_PCM_TRIGGER_STOP:
 		WRITE_ONCE(g->running, false);
+		if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
+			gemini_snd_set_volume(g->snd);
 		gemini_snd_enable(g, false);
 		return 0;
 	default:
@@ -323,13 +340,6 @@ static int gemini_snd_volume_get(struct snd_kcontrol *kcontrol,
 	value->value.integer.value[1] = g->volume[1];
 
 	return 0;
-}
-
-static void gemini_snd_set_volume(struct gemini_snd *g)
-{
-	u32 val = readl(g->base + AUD_PCM_GAIN_A0) & GENMASK(31, 16);
-
-	writel(val | g->volume[1] << 8 | g->volume[0], g->base + AUD_PCM_GAIN_A0);
 }
 
 static int gemini_snd_volume_put(struct snd_kcontrol *kcontrol,
