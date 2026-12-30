@@ -43,6 +43,8 @@
 #define AUD_PCM_GAIN_A0		0x3c4	/* one byte per channel, 0x80 is 0 dB */
 
 #define AUD_BUFFER_BYTES	(96 * 1024)
+/* The pointer of a capture fifo runs ahead of the samples in memory */
+#define AUD_CAPTURE_LAG		(32 * 6)
 
 enum gemini_snd_stream_id {
 	GEMINI_SND_FRONT,		/* playback, front speakers */
@@ -70,6 +72,7 @@ struct gemini_snd_stream {
 	u32 offset;			/* of the ring buffer */
 	struct snd_dma_buffer buffer;	/* managed by the device, not by the core */
 	bool running;
+	bool lagging;			/* capture: nothing safe to read yet */
 };
 
 struct gemini_snd {
@@ -218,6 +221,7 @@ static int gemini_snd_prepare(struct snd_pcm_substream *substream)
 		return ret;
 
 	g->queued = 0;
+	g->lagging = true;
 	g->period = ns_to_ktime(div_u64((u64)runtime->period_size * NSEC_PER_SEC,
 					runtime->rate));
 
@@ -266,6 +270,15 @@ static snd_pcm_uframes_t gemini_snd_pointer(struct snd_pcm_substream *substream)
 
 	if (pos >= snd_pcm_lib_buffer_bytes(substream))
 		pos = 0;
+
+	if (substream->stream == SNDRV_PCM_STREAM_CAPTURE) {
+		if (g->lagging && pos < AUD_CAPTURE_LAG)
+			return 0;
+		g->lagging = false;
+		if (pos < AUD_CAPTURE_LAG)
+			pos += snd_pcm_lib_buffer_bytes(substream);
+		pos -= AUD_CAPTURE_LAG;
+	}
 
 	return bytes_to_frames(substream->runtime, pos);
 }
