@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/mmc/sunplus,gemini-sdio.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Sunplus GEMINI 8368-U SDIO host
+
+maintainers:
+  - Ryan Murray <81541646+RyanTheTide@users.noreply.github.com>
+
+allOf:
+  - $ref: mmc-controller.yaml#
+
+properties:
+  compatible:
+    const: sunplus,gemini-sdio
+
+  reg:
+    items:
+      - description: Host registers
+      - description: MOON0 registers, clock enables and resets
+      - description: MOON2 registers, pads
+      - description: Clock selection
+      - description: Power switches
+      - description: Monitor of the AXI bus
+
+  reg-names:
+    items:
+      - const: spsdc
+      - const: moon0
+      - const: moon2
+      - const: pllh
+      - const: qch
+      - const: axi-mon
+
+  interrupts:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+  - reg-names
+  - interrupts
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+
+    mmc@9c003e80 {
+      compatible = "sunplus,gemini-sdio";
+      reg = <0x9c003e80 0x280>,
+            <0x9c000000 0x80>,
+            <0x9c000100 0x80>,
+            <0x9c000200 0x80>,
+            <0x9c000f00 0x40>,
+            <0x9c16fd00 0x4>;
+      reg-names = "spsdc", "moon0", "moon2", "pllh", "qch", "axi-mon";
+      interrupts = <GIC_SPI 16 IRQ_TYPE_LEVEL_HIGH>;
+      bus-width = <4>;
+      max-frequency = <50000000>;
+      cap-sd-highspeed;
+      cap-sdio-irq;
+    };
