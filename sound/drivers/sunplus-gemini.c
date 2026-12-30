@@ -181,9 +181,12 @@ static int gemini_snd_open(struct snd_pcm_substream *substream)
 	g->substream = substream;
 	snd_pcm_set_runtime_buffer(substream, &g->buffer);
 
-	/* The block transfers bursts of 16 samples */
+	/*
+	 * The block transfers bursts of 16 samples and wraps at multiples of 64
+	 * bytes only, with other sizes it plays memory behind the ring buffer.
+	 */
 	ret = snd_pcm_hw_constraint_step(runtime, 0,
-					 SNDRV_PCM_HW_PARAM_BUFFER_SIZE, 8);
+					 SNDRV_PCM_HW_PARAM_BUFFER_SIZE, 64);
 	if (ret < 0)
 		return ret;
 
