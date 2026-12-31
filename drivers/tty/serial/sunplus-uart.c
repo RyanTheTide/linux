@@ -22,6 +22,7 @@
 #include <linux/io.h>
 #include <linux/iopoll.h>
 #include <linux/module.h>
+#include <linux/hrtimer.h>
 #include <linux/of.h>
 #include <linux/of_platform.h>
 #include <linux/platform_device.h>
@@ -71,11 +72,28 @@
 #define SUP_DUMMY_READ			BIT(16) /* drop bytes received on a !CREAD port */
 #define SUP_UART_NR			5
 
+/*
+ * The RX interrupt is raised for every single character, 150000 times a second
+ * at 1.5 Mbaud. On fast lines take the characters out in batches instead: after
+ * the first one the interrupt stays masked and a timer empties the FIFO until a
+ * period passes without anything new. The FIFO has room for 128 characters, or
+ * 850 us at 1.5 Mbaud.
+ */
+#define SUP_UART_BATCH_MIN_BAUD		460800
+#define SUP_UART_BATCH_NS		(250 * NSEC_PER_USEC)
+
 struct sunplus_uart_port {
 	struct uart_port port;
 	struct clk *clk;
 	struct reset_control *rstc;
+	struct hrtimer rx_timer;
+	bool rx_batch;
 };
+
+static inline struct sunplus_uart_port *to_sunplus_uart(struct uart_port *port)
+{
+	return container_of(port, struct sunplus_uart_port, port);
+}
 
 static void sp_uart_put_char(struct uart_port *port, unsigned int ch)
 {
@@ -277,17 +295,48 @@ ignore_char:
 	tty_flip_buffer_push(&port->state->port);
 }
 
+static enum hrtimer_restart sunplus_uart_rx_timer(struct hrtimer *t)
+{
+	struct sunplus_uart_port *sup = container_of(t, struct sunplus_uart_port, rx_timer);
+	struct uart_port *port = &sup->port;
+	enum hrtimer_restart again = HRTIMER_NORESTART;
+	unsigned long flags;
+	unsigned int isc;
+
+	uart_port_lock_irqsave(port, &flags);
+
+	if (readl(port->membase + SUP_UART_LSR) & SUP_UART_LSR_RX) {
+		receive_chars(port);
+		hrtimer_forward_now(t, SUP_UART_BATCH_NS);
+		again = HRTIMER_RESTART;
+	} else {
+		isc = readl(port->membase + SUP_UART_ISC);
+		writel(isc | SUP_UART_ISC_RXM, port->membase + SUP_UART_ISC);
+	}
+
+	uart_unlock_and_check_sysrq_irqrestore(port, flags);
+
+	return again;
+}
+
 static irqreturn_t sunplus_uart_irq(int irq, void *args)
 {
 	struct uart_port *port = args;
+	struct sunplus_uart_port *sup = to_sunplus_uart(port);
 	unsigned int isc;
 
 	uart_port_lock(port);
 
 	isc = readl(port->membase + SUP_UART_ISC);
 
-	if (isc & SUP_UART_ISC_RX)
+	if ((isc & SUP_UART_ISC_RX) && (isc & SUP_UART_ISC_RXM)) {
 		receive_chars(port);
+
+		if (sup->rx_batch) {
+			writel(isc & ~SUP_UART_ISC_RXM, port->membase + SUP_UART_ISC);
+			hrtimer_start(&sup->rx_timer, SUP_UART_BATCH_NS, HRTIMER_MODE_REL_HARD);
+		}
+	}
 
 	if (isc & SUP_UART_ISC_TX)
 		transmit_chars(port);
@@ -332,6 +381,10 @@ static void sunplus_shutdown(struct uart_port *port)
 	uart_port_unlock_irqrestore(port, flags);
 
 	free_irq(port->irq, port);
+
+	/* the timer may have unmasked RX once more */
+	hrtimer_cancel(&to_sunplus_uart(port)->rx_timer);
+	writel(0, port->membase + SUP_UART_ISC);
 }
 
 static void sunplus_set_termios(struct uart_port *port,
@@ -380,6 +433,7 @@ static void sunplus_set_termios(struct uart_port *port,
 	uart_port_lock_irqsave(port, &flags);
 
 	uart_update_timeout(port, termios->c_cflag, baud);
+	to_sunplus_uart(port)->rx_batch = baud >= SUP_UART_BATCH_MIN_BAUD;
 
 	port->read_status_mask = 0;
 	if (termios->c_iflag & INPCK)
@@ -637,6 +691,8 @@ static int sunplus_uart_probe(struct platform_device *pdev)
 	port->ops = &sunplus_uart_ops;
 	port->flags = UPF_BOOT_AUTOCONF;
 	port->fifosize = 128;
+	hrtimer_setup(&sup->rx_timer, sunplus_uart_rx_timer, CLOCK_MONOTONIC,
+		      HRTIMER_MODE_REL_HARD);
 
 	ret = reset_control_deassert(sup->rstc);
 	if (ret)
