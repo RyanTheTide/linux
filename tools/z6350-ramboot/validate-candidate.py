@@ -48,6 +48,20 @@ def check(build: Path, dtb: Path):
          GUARD_START < GUARD_END < RAM_END, "RAM staging windows overlap")
     need(tool("fdtget", "-t", "x", str(dtb), "/memory@80000000", "reg") ==
          "80000000 4200000", "DTB would expose high RAM to 7.3 allocator")
+    need(tool("fdtget", "-t", "x", str(dtb), "/chosen", "#address-cells") == "1"
+         and tool("fdtget", "-t", "x", str(dtb), "/chosen", "#size-cells") == "1",
+         "/chosen framebuffer address and size cells must match the one-cell root")
+    need("ranges" in tool("fdtget", "-p", str(dtb), "/chosen").splitlines()
+         and tool("fdtget", "-t", "x", str(dtb), "/chosen", "ranges") == "",
+         "/chosen needs an empty ranges property for framebuffer reg translation")
+    for child in tool("fdtget", "-l", str(dtb), "/chosen").splitlines():
+        if not child.startswith("framebuffer@"):
+            continue
+        node = f"/chosen/{child}"
+        need(tool("fdtget", "-t", "s", str(dtb), node, "compatible") ==
+             "simple-framebuffer", "unexpected framebuffer compatible")
+        need(len(tool("fdtget", "-t", "x", str(dtb), node, "reg").split()) == 2,
+             "framebuffer reg must contain one address and one size cell")
     need(tool("fdtget", "-t", "s", str(dtb),
               "/interrupt-controller@77101000",
               "telechips,preserve-gic-distributor") == "",
