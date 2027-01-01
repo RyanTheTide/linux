@@ -10,6 +10,10 @@ OUTPUT_START, OUTPUT_END = 0x80000000, 0x80B00000
 ZIMAGE_START, ZIMAGE_END = 0x82000000, 0x82500000
 DTB_START, DTB_END = 0x83000000, 0x83020000
 GUARD_START, GUARD_END = 0x83400000, 0x83800000
+CONTIGUOUS_BYTES = 2 << 20
+CONTIGUOUS_IMAGE_MAX = 1 << 20
+CONTIGUOUS_WORKSPACE_MARGIN = 128 << 10
+PAGE_BYTES = 4096
 
 
 def tool(*args):
@@ -21,7 +25,7 @@ def need(condition, message):
         raise SystemExit(message)
 
 
-def check(build: Path, dtb: Path):
+def check(build: Path, dtb: Path, stage: str):
     zimage = build / "arch/arm/boot/zImage"
     image = build / "arch/arm/boot/Image"
     init = build / "ram1-init"
@@ -33,8 +37,17 @@ def check(build: Path, dtb: Path):
          "ARM zImage magic mismatch")
     need(int.from_bytes(z[0x2C:0x30], "little") == len(z),
          "ARM zImage declared length mismatch")
-    need(ZIMAGE_START + len(z) + 0x20000 < ZIMAGE_END,
-         "zImage and conservative decompressor workspace exceed staging window")
+    if stage == "scatter":
+        need(ZIMAGE_START + len(z) + 0x20000 < ZIMAGE_END,
+             "zImage and conservative decompressor workspace exceed staging window")
+    else:
+        need(len(z) <= CONTIGUOUS_IMAGE_MAX,
+             "zImage exceeds contiguous loader's 1 MiB file limit")
+        need(len(z) + CONTIGUOUS_WORKSPACE_MARGIN <
+             CONTIGUOUS_BYTES - PAGE_BYTES,
+             "zImage workspace reaches the contiguous DTB page")
+        need(len(fdt) <= PAGE_BYTES,
+             "DTB exceeds the contiguous loader's last page")
     symbols = {line.split()[2]: int(line.split()[0], 16)
                for line in system_map if len(line.split()) == 3}
     need(symbols["_text"] == 0xC0008000, "unexpected 7.3 virtual kernel base")
@@ -43,9 +56,10 @@ def check(build: Path, dtb: Path):
          "decompressed Image or BSS exceeds output guard")
     need(len(image.read_bytes()) <= physical_end - (RAM_START + 0x8000),
          "Image file larger than text-to-BSS interval")
-    need(DTB_START + len(fdt) < DTB_END, "DTB exceeds staging window")
-    need(OUTPUT_END < ZIMAGE_START < ZIMAGE_END < DTB_START < DTB_END <
-         GUARD_START < GUARD_END < RAM_END, "RAM staging windows overlap")
+    if stage == "scatter":
+        need(DTB_START + len(fdt) < DTB_END, "DTB exceeds staging window")
+        need(OUTPUT_END < ZIMAGE_START < ZIMAGE_END < DTB_START < DTB_END <
+             GUARD_START < GUARD_END < RAM_END, "RAM staging windows overlap")
     need(tool("fdtget", "-t", "x", str(dtb), "/memory@80000000", "reg") ==
          "80000000 4200000", "DTB would expose high RAM to 7.3 allocator")
     need(tool("fdtget", "-t", "x", str(dtb), "/chosen", "#address-cells") == "1"
@@ -79,9 +93,14 @@ def check(build: Path, dtb: Path):
     tool("dtc", "-I", "dtb", "-O", "dts", "-o", "/dev/null", str(dtb))
     for label, content in (("zImage", z), ("DTB", fdt), ("marker", init.read_bytes())):
         print(f"{label}: {len(content)} bytes sha256={hashlib.sha256(content).hexdigest()}")
-    print(f"output end: 0x{physical_end:08x}; zImage source: "
-          f"0x{ZIMAGE_START:08x}..0x{ZIMAGE_START + len(z):08x}; "
-          f"DTB source: 0x{DTB_START:08x}..0x{DTB_START + len(fdt):08x}")
+    if stage == "scatter":
+        print(f"output end: 0x{physical_end:08x}; zImage source: "
+              f"0x{ZIMAGE_START:08x}..0x{ZIMAGE_START + len(z):08x}; "
+              f"DTB source: 0x{DTB_START:08x}..0x{DTB_START + len(fdt):08x}")
+    else:
+        print(f"output end: 0x{physical_end:08x}; contiguous staging: "
+              f"0x{CONTIGUOUS_BYTES:x} allocator-owned bytes in low RAM; "
+              f"DTB in final 0x{PAGE_BYTES:x} bytes; source address chosen live")
     print("PASS: offline artifact and bounds checks. Live ownership and reset remain unproved.")
 
 
@@ -89,5 +108,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build_dir", type=Path)
     parser.add_argument("dtb", type=Path)
+    parser.add_argument("--stage", choices=("scatter", "contiguous"),
+                        default="scatter")
     args = parser.parse_args()
-    check(args.build_dir, args.dtb)
+    check(args.build_dir, args.dtb, args.stage)
