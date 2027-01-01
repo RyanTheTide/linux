@@ -1210,6 +1210,13 @@ static int gic_init_bases(struct gic_chip_data *gic,
 	if (gic_irqs > 1020)
 		gic_irqs = 1020;
 	gic->gic_irqs = gic_irqs;
+	if (gic->preserve_dist &&
+	    !(readl_relaxed(gic_data_dist_base(gic) + GIC_DIST_CTRL) &
+	      GICD_ENABLE)) {
+		pr_err("shared GIC distributor is disabled; refusing to initialize it\n");
+		ret = -ENODEV;
+		goto error;
+	}
 
 	gic->domain = irq_domain_create_linear(handle, gic_irqs,
 					       &gic_irq_domain_hierarchy_ops,
