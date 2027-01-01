@@ -33,6 +33,7 @@ subdir-y += sigmastar
 subdir-y += socionext
 subdir-y += st
 subdir-y += sunplus
+subdir-y += telechips
 subdir-y += synaptics
 subdir-y += ti
 subdir-y += unisoc

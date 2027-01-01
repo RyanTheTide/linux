@@ -63,6 +63,16 @@ config ARCH_VIRT
 	select ARM_PSCI
 	select HAVE_ARM_ARCH_TIMER
 
+config ARCH_TELECHIPS
+	bool "Telechips TCC897x SoC support"
+	depends on ARCH_MULTI_V7
+	select ARM_GIC
+	select HAVE_ARM_ARCH_TIMER
+	help
+	  Minimal device-tree support for Telechips TCC897x systems. The
+	  first Z6350BT RAM-boot image uses only the architected timer and
+	  the inherited GIC CPU interface; other SoC drivers are separate.
+
 config ARCH_AIROHA
 	bool "Airoha SoC Support"
 	depends on ARCH_MULTI_V7

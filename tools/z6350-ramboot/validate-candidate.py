@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Offline bounds and format checks for the Z6350BT Linux 7.3 RAM image."""
+import argparse
+import hashlib
+import subprocess
+from pathlib import Path
+
+RAM_START, RAM_END = 0x80000000, 0x84200000
+OUTPUT_START, OUTPUT_END = 0x80000000, 0x80B00000
+ZIMAGE_START, ZIMAGE_END = 0x82000000, 0x82500000
+DTB_START, DTB_END = 0x83000000, 0x83020000
+GUARD_START, GUARD_END = 0x83400000, 0x83800000
+
+
+def tool(*args):
+    return subprocess.run(args, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def need(condition, message):
+    if not condition:
+        raise SystemExit(message)
+
+
+def check(build: Path, dtb: Path):
+    zimage = build / "arch/arm/boot/zImage"
+    image = build / "arch/arm/boot/Image"
+    init = build / "ram1-init"
+    config = (build / ".config").read_text()
+    system_map = (build / "System.map").read_text().splitlines()
+    z = zimage.read_bytes()
+    fdt = dtb.read_bytes()
+    need(int.from_bytes(z[0x24:0x28], "little") == 0x016F2818,
+         "ARM zImage magic mismatch")
+    need(int.from_bytes(z[0x2C:0x30], "little") == len(z),
+         "ARM zImage declared length mismatch")
+    need(ZIMAGE_START + len(z) + 0x20000 < ZIMAGE_END,
+         "zImage and conservative decompressor workspace exceed staging window")
+    symbols = {line.split()[2]: int(line.split()[0], 16)
+               for line in system_map if len(line.split()) == 3}
+    need(symbols["_text"] == 0xC0008000, "unexpected 7.3 virtual kernel base")
+    physical_end = RAM_START + (symbols["_end"] - 0xC0000000)
+    need(OUTPUT_START <= RAM_START + 0x8000 < physical_end < OUTPUT_END,
+         "decompressed Image or BSS exceeds output guard")
+    need(len(image.read_bytes()) <= physical_end - (RAM_START + 0x8000),
+         "Image file larger than text-to-BSS interval")
+    need(DTB_START + len(fdt) < DTB_END, "DTB exceeds staging window")
+    need(OUTPUT_END < ZIMAGE_START < ZIMAGE_END < DTB_START < DTB_END <
+         GUARD_START < GUARD_END < RAM_END, "RAM staging windows overlap")
+    need(tool("fdtget", "-t", "x", str(dtb), "/memory@80000000", "reg") ==
+         "80000000 4200000", "DTB would expose high RAM to 7.3 allocator")
+    need(tool("fdtget", "-t", "s", str(dtb),
+              "/interrupt-controller@77101000",
+              "telechips,preserve-gic-distributor") == "",
+         "missing shared-GIC preservation property")
+    for setting in ("CONFIG_FB_SIMPLE=y", "CONFIG_ARM_GIC=y",
+                    "CONFIG_ARM_ARCH_TIMER=y", "CONFIG_DEVTMPFS=y"):
+        need(setting in config, f"missing {setting}")
+    for setting in ("CONFIG_SMP=y", "CONFIG_HIGHMEM=y"):
+        need(setting not in config, f"unexpected {setting}")
+    need(str(build / "ram1-initramfs.list") in config,
+         "wrong or missing embedded initramfs manifest")
+    need(b"/dev/fb0" in (build / "ram1-initramfs.list").read_bytes(),
+         "marker has no framebuffer device node")
+    need(init.read_bytes()[0:4] == b"\x7fELF", "missing marker ELF")
+    tool("dtc", "-I", "dtb", "-O", "dts", "-o", "/dev/null", str(dtb))
+    for label, content in (("zImage", z), ("DTB", fdt), ("marker", init.read_bytes())):
+        print(f"{label}: {len(content)} bytes sha256={hashlib.sha256(content).hexdigest()}")
+    print(f"output end: 0x{physical_end:08x}; zImage source: "
+          f"0x{ZIMAGE_START:08x}..0x{ZIMAGE_START + len(z):08x}; "
+          f"DTB source: 0x{DTB_START:08x}..0x{DTB_START + len(fdt):08x}")
+    print("PASS: offline artifact and bounds checks. Live ownership and reset remain unproved.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("build_dir", type=Path)
+    parser.add_argument("dtb", type=Path)
+    args = parser.parse_args()
+    check(args.build_dir, args.dtb)

@@ -84,6 +84,8 @@ struct gic_chip_data {
 #endif
 	struct irq_domain *domain;
 	unsigned int gic_irqs;
+	/* Another processor owns distributor-wide SPI configuration. */
+	bool preserve_dist;
 };
 
 #ifdef CONFIG_BL_SWITCHER
@@ -593,6 +595,8 @@ void gic_dist_restore(struct gic_chip_data *gic)
 	void __iomem *dist_base;
 
 	if (WARN_ON(!gic))
+		return;
+	if (gic->preserve_dist)
 		return;
 
 	gic_irqs = gic->gic_irqs;
@@ -1215,7 +1219,8 @@ static int gic_init_bases(struct gic_chip_data *gic,
 		goto error;
 	}
 
-	gic_dist_init(gic);
+	if (!gic->preserve_dist)
+		gic_dist_init(gic);
 	ret = gic_cpu_init(gic);
 	if (ret)
 		goto error;
@@ -1390,6 +1395,8 @@ static int gic_of_setup(struct gic_chip_data *gic, struct device_node *node)
 {
 	if (!gic || !node)
 		return -EINVAL;
+	gic->preserve_dist = of_property_read_bool(node,
+					"telechips,preserve-gic-distributor");
 
 	gic->raw_dist_base = of_iomap(node, 0);
 	if (WARN(!gic->raw_dist_base, "unable to map gic dist registers\n"))
