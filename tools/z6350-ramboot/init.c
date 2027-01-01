@@ -26,9 +26,12 @@ static long call2(long nr, long a, long b)
 	return call3(nr, a, b, 0);
 }
 
-static long call1(long nr, long a)
+static void say(const char *message, unsigned length)
 {
-	return call3(nr, a, 0, 0);
+	static const char console[] = "/dev/console";
+	long fd = call3(5, (long)console, 1, 0);
+	if (fd >= 0)
+		call3(4, fd, (long)message, length);
 }
 
 static u32 word(const u8 *p, unsigned offset)
@@ -108,7 +111,12 @@ static void run(void)
 
 void _start(void)
 {
+	static const char started[] = "Z6350 RAM1 init started\n";
+	static const char no_fb[] = "Z6350 RAM1 framebuffer unavailable\n";
+	static const u32 delay[2] = { 1, 0 };
+	say(started, sizeof(started) - 1);
 	run();
-	call1(1, 1);
-	for (;;) { }
+	say(no_fb, sizeof(no_fb) - 1);
+	for (;;)
+		call2(162, (long)delay, 0);
 }
