@@ -46,9 +46,9 @@ def check(build: Path, dtb: Path, stage: str, require_framebuffer: bool = False)
     else:
         need(len(z) <= CONTIGUOUS_IMAGE_MAX,
              "zImage exceeds contiguous loader's 1 MiB file limit")
-        need(len(z) + CONTIGUOUS_WORKSPACE_MARGIN <
-             CONTIGUOUS_BYTES - PAGE_BYTES,
-             "zImage workspace reaches the contiguous DTB page")
+        need(len(z) + CONTIGUOUS_WORKSPACE_MARGIN <=
+             CONTIGUOUS_BYTES - 2 * PAGE_BYTES,
+             "zImage workspace reaches the contiguous trampoline page")
         need(len(fdt) <= PAGE_BYTES,
              "DTB exceeds the contiguous loader's last page")
     symbols = {line.split()[2]: int(line.split()[0], 16)
