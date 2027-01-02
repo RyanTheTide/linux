@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Optional Z6350BT I2C0 read-only identification experiment.
+ *
+ * Not included by the first RAM-boot board DT. The bus is enabled only when
+ * a separate test DT includes this file. Inherited stock pinmux and clock
+ * gate state must be verified before that test. The touchscreen stays off
+ * until a TCC GPIO/pinctrl/IRQ provider is available in Linux 7.3.
+ */
+
+/ {
+	aliases {
+		i2c0 = &i2c0;
+	};
+
+	i2c0: i2c@76300000 {
+		compatible = "telechips,tcc897x-i2c";
+		reg = <0x76300000 0x1c>,
+		      <0x76360000 0x10>;
+		telechips,port-mux = <0x12>;
+		telechips,input-clock-hz = <4000000>;
+		scl-clock-frequency = <200000>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+		status = "okay";
+
+		touchscreen@4a {
+			compatible = "atmel,maxtouch";
+			reg = <0x4a>;
+			status = "disabled";
+		};
+	};
+};

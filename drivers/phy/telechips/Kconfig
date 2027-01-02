@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config PHY_TCC897X_USB2
+	tristate "Telechips TCC897x USB2 OTG PHY"
+	depends on OF && HAS_IOMEM && (ARCH_MULTI_V7 || COMPILE_TEST)
+	select GENERIC_PHY
+	help
+	  Enable the USB2 PHY paired with the TCC897x DWC OTG controller.
+	  The board description must provide the tuned PCFG1 value and the
+	  clock/isolation controls. This driver does not enable the USB host PHY.

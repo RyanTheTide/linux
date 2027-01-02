@@ -51,6 +51,7 @@ obj-$(CONFIG_GENERIC_PHY)		+= allwinner/	\
 					   st/		\
 					   starfive/	\
 					   sunplus/	\
+					   telechips/	\
 					   tegra/	\
 					   ti/		\
 					   xilinx/
