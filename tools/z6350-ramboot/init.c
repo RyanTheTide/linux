@@ -86,7 +86,7 @@ static void mark_trace_lane(unsigned lane)
 	unsigned i, matches;
 	u32 candidate;
 
-	if (lane < 31 || lane > 44)
+	if (lane < 31 || lane > 51)
 		return;
 	fd = call3(5, (long)path, 2, 0);
 	if (fd < 0)
@@ -281,9 +281,17 @@ static void run(void)
 		}
 		if (++frames == 2)
 			mark_trace_lane(40);
+		if (frames == 5)
+			mark_trace_lane(48);
+		if (frames == 10)
+			mark_trace_lane(49);
+		if (frames == 20)
+			mark_trace_lane(50);
 		frame ^= 1;
-		if (!wait_one_second_by_clock())
+		if (!wait_one_second_by_clock()) {
+			mark_trace_lane(51);
 			return;
+		}
 		if (sleeps++ == 0)
 			mark_trace_lane(37);
 		if (frames == 2)
@@ -302,6 +310,12 @@ static void run(void)
 					mark_trace_lane(32);
 				if (wdt.kicks == 2)
 					mark_trace_lane(43);
+				if (wdt.kicks == 5)
+					mark_trace_lane(45);
+				if (wdt.kicks == 10)
+					mark_trace_lane(46);
+				if (wdt.kicks == 20)
+					mark_trace_lane(47);
 				if (wdt.kicks == 30)
 					mark_trace_lane(33);
 				if (wdt.kicks == 60) {
