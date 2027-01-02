@@ -1223,6 +1223,16 @@ config I2C_SUNPLUS_GEMINI
 	  This driver can also be built as a module. If so, the module
 	  will be called i2c-sunplus-gemini.
 
+config I2C_TCC897X
+	tristate "Telechips TCC897x I2C master"
+	depends on ARCH_TELECHIPS || COMPILE_TEST
+	help
+	  Polling I2C bus driver for TCC897x. The board must supply the
+	  inherited input clock rate or a working clock provider. It checks
+	  the existing port mux and does not reconfigure shared pin routing.
+
+	  This driver can also be built as a module called i2c-tcc897x.
+
 config I2C_SYNQUACER
 	tristate "Socionext SynQuacer I2C controller"
 	depends on ARCH_SYNQUACER || COMPILE_TEST

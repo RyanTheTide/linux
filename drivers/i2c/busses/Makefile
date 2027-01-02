@@ -117,6 +117,7 @@ obj-$(CONFIG_I2C_STM32F7)	+= i2c-stm32f7-drv.o
 i2c-stm32f7-drv-y		:= i2c-stm32f7.o i2c-stm32.o
 obj-$(CONFIG_I2C_SUN6I_P2WI)	+= i2c-sun6i-p2wi.o
 obj-$(CONFIG_I2C_SUNPLUS_GEMINI) += i2c-sunplus-gemini.o
+obj-$(CONFIG_I2C_TCC897X)	+= i2c-tcc897x.o
 obj-$(CONFIG_I2C_SYNQUACER)	+= i2c-synquacer.o
 obj-$(CONFIG_I2C_TEGRA)		+= i2c-tegra.o
 obj-$(CONFIG_I2C_TEGRA_BPMP)	+= i2c-tegra-bpmp.o
