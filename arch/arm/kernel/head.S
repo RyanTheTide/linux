@@ -355,6 +355,19 @@ __create_page_tables:
 	addlo	r5, r5, #1			@ next section
 	blo	1b
 
+#ifdef CONFIG_Z6350_RAMBOOT_EARLY_MARKER
+	/* Keep the single 1 MiB section containing the owned trace block
+	 * identity mapped through __mmap_switched. The FDT is 0x7f000 bytes
+	 * above the first trace site. paging_init later replaces these tables.
+	 */
+	movw	r5, #0xf000
+	movt	r5, #0x0007
+	sub	r5, r2, r5
+	mov	r5, r5, lsr #SECTION_SHIFT
+	orr	r3, r7, r5, lsl #SECTION_SHIFT
+	str	r3, [r4, r5, lsl #PMD_ENTRY_ORDER]
+#endif
+
 	/*
 	 * The main matter: map in the kernel using section mappings, and
 	 * set two variables to indicate the physical start and end of the

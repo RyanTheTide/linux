@@ -76,6 +76,29 @@ ENDPROC(__vet_atags)
 	__INIT
 __mmap_switched:
 
+#ifdef CONFIG_Z6350_RAMBOOT_EARLY_MARKER
+	.macro z6350_mmu_trace source, offset
+	movw	r3, #0xf000
+	movt	r3, #0x0007
+	sub	r3, \source, r3
+	add	r3, r3, #\offset
+	movw	r6, #0x4000
+	movw	r7, #0x00a5
+	movt	r7, #0x73a5
+	mov	r12, #16
+.Lz6350_mmu_trace_loop\@:
+	str	r7, [r3]
+	add	r3, r3, r6
+	subs	r12, r12, #1
+	bne	.Lz6350_mmu_trace_loop\@
+	dsb	sy
+	.endm
+	z6350_mmu_trace r2, 116		@ first MMU-on instructions
+#else
+	.macro z6350_mmu_trace source, offset
+	.endm
+#endif
+
 	mov	r7, r1
 	mov	r8, r2
 	mov	r10, r0
@@ -114,6 +137,7 @@ __mmap_switched:
 	str	r8, [r2]			@ Save atags pointer
 	cmp	r3, #0
 	strne	r10, [r3]			@ Save control register values
+	z6350_mmu_trace r8, 120		@ BSS cleared, pre-start_kernel
 #ifdef CONFIG_KASAN
 	bl	kasan_early_init
 #endif
