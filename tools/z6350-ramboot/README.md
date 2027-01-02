@@ -1,9 +1,11 @@
 # DMH-Z6350BT Linux 7.3 RAM bring-up
 
 This is an experimental first-stage image for the TCC8971-based Pioneer
-DMH-Z6350BT. A guarded RAM-only jump on the unit has reached the 7.3
-`__mmap_switched` path immediately before `start_kernel`; execution of
-`start_kernel` and PID 1 on hardware remain unproven. The device tree has
+DMH-Z6350BT. A guarded RAM-only jump on the unit has reached 7.3 PID 1.
+The init program's `73` framebuffer pattern was captured on video, and its
+separate RAM trace survived the watchdog reset at 14 of 16 sites. Stock
+recovered with all four CPUs online. This demonstrates a temporary RAM
+boot, not a sustained 7.3 system. The device tree has
 the observed first 66 MiB RAM bank, GIC, architected timer, and no storage
 or network peripherals. The GIC property preserves distributor-wide state
 used by the co-resident processor.
