@@ -24,6 +24,10 @@ read RDMA0 again and reject a mismatch immediately before jumping.
 
 `validate-candidate.py BUILD_DIR CANDIDATE_DTB` checks the exact zImage
 header, Image/BSS bounds, low-RAM window, DTB shape, initramfs and hashes.
+Use `--stage contiguous --require-framebuffer` on the final display
+candidate. That mode requires one framebuffer in the observed high-RAM
+range with the captured 800×480, 3200-byte stride, A8R8G8B8 layout;
+it also checks the GIC and timer addresses and the first-bank guard.
 It does not prove destination ownership, a reliable reset, CPU/DMA
 shutdown, or a successful RAM boot. The current bench worklog and live
 read-only probes are under `headunit/z6350/work/ramboot` outside this fork.

@@ -14,6 +14,9 @@ CONTIGUOUS_BYTES = 2 << 20
 CONTIGUOUS_IMAGE_MAX = 1 << 20
 CONTIGUOUS_WORKSPACE_MARGIN = 128 << 10
 PAGE_BYTES = 4096
+FB_START, FB_END = 0x9E400000, 0xFFFFF000
+FB_WIDTH, FB_HEIGHT, FB_STRIDE = 800, 480, 3200
+FB_BYTES = FB_HEIGHT * FB_STRIDE
 
 
 def tool(*args):
@@ -25,7 +28,7 @@ def need(condition, message):
         raise SystemExit(message)
 
 
-def check(build: Path, dtb: Path, stage: str):
+def check(build: Path, dtb: Path, stage: str, require_framebuffer: bool = False):
     zimage = build / "arch/arm/boot/zImage"
     image = build / "arch/arm/boot/Image"
     init = build / "ram1-init"
@@ -68,14 +71,42 @@ def check(build: Path, dtb: Path, stage: str):
     need("ranges" in tool("fdtget", "-p", str(dtb), "/chosen").splitlines()
          and tool("fdtget", "-t", "x", str(dtb), "/chosen", "ranges") == "",
          "/chosen needs an empty ranges property for framebuffer reg translation")
-    for child in tool("fdtget", "-l", str(dtb), "/chosen").splitlines():
-        if not child.startswith("framebuffer@"):
-            continue
+    framebuffers = [child for child in
+                    tool("fdtget", "-l", str(dtb), "/chosen").splitlines()
+                    if child.startswith("framebuffer@")]
+    need(len(framebuffers) <= 1, "candidate has multiple framebuffer nodes")
+    if require_framebuffer:
+        need(len(framebuffers) == 1, "RAM handoff candidate needs one framebuffer")
+    for child in framebuffers:
         node = f"/chosen/{child}"
         need(tool("fdtget", "-t", "s", str(dtb), node, "compatible") ==
              "simple-framebuffer", "unexpected framebuffer compatible")
-        need(len(tool("fdtget", "-t", "x", str(dtb), node, "reg").split()) == 2,
+        cells = tool("fdtget", "-t", "x", str(dtb), node, "reg").split()
+        need(len(cells) == 2,
              "framebuffer reg must contain one address and one size cell")
+        fb_base, fb_size = (int(cell, 16) for cell in cells)
+        need(child == f"framebuffer@{fb_base:x}",
+             "framebuffer node name differs from its physical base")
+        need(fb_base % PAGE_BYTES == 0 and
+             FB_START <= fb_base and fb_base + fb_size <= FB_END and
+             fb_size == FB_BYTES,
+             "framebuffer is not the observed-sized surface in high RAM")
+        for prop, expected in (("width", FB_WIDTH), ("height", FB_HEIGHT),
+                               ("stride", FB_STRIDE)):
+            need(tool("fdtget", "-t", "i", str(dtb), node, prop) == str(expected),
+                 f"framebuffer {prop} differs from the observed panel")
+        need(tool("fdtget", "-t", "s", str(dtb), node, "format") ==
+             "a8r8g8b8", "framebuffer format is not A8R8G8B8")
+    need(tool("fdtget", "-t", "x", str(dtb),
+              "/reserved-memory/guard@83400000", "reg") == "83400000 400000"
+         and tool("fdtget", "-t", "x", str(dtb),
+                  "/reserved-memory/guard@83400000", "no-map") == "",
+         "first-bank guard is missing or altered")
+    need(tool("fdtget", "-t", "x", str(dtb),
+              "/interrupt-controller@77101000", "reg") ==
+         "77101000 1000 77102000 1000", "GIC register range changed")
+    need(tool("fdtget", "-t", "x", str(dtb), "/timer", "interrupts") ==
+         "1 d f08 1 e f08 1 b f08 1 a f08", "architected timer PPIs changed")
     need(tool("fdtget", "-t", "s", str(dtb),
               "/interrupt-controller@77101000",
               "telechips,preserve-gic-distributor") == "",
@@ -83,7 +114,9 @@ def check(build: Path, dtb: Path, stage: str):
     for setting in ("CONFIG_FB_SIMPLE=y", "CONFIG_ARM_GIC=y",
                     "CONFIG_ARM_ARCH_TIMER=y", "CONFIG_DEVTMPFS=y"):
         need(setting in config, f"missing {setting}")
-    for setting in ("CONFIG_SMP=y", "CONFIG_HIGHMEM=y"):
+    for setting in ("CONFIG_SMP=y", "CONFIG_HIGHMEM=y", "CONFIG_BLOCK=y",
+                    "CONFIG_MMC=y", "CONFIG_USB_SUPPORT=y", "CONFIG_MODULES=y",
+                    "CONFIG_DMADEVICES=y", "CONFIG_PSTORE=y", "CONFIG_PM=y"):
         need(setting not in config, f"unexpected {setting}")
     need(str(build / "ram1-initramfs.list") in config,
          "wrong or missing embedded initramfs manifest")
@@ -110,5 +143,7 @@ if __name__ == "__main__":
     parser.add_argument("dtb", type=Path)
     parser.add_argument("--stage", choices=("scatter", "contiguous"),
                         default="scatter")
+    parser.add_argument("--require-framebuffer", action="store_true",
+                        help="reject the display-free base DTB before a RAM jump")
     args = parser.parse_args()
-    check(args.build_dir, args.dtb, args.stage)
+    check(args.build_dir, args.dtb, args.stage, args.require_framebuffer)
