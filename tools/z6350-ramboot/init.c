@@ -51,6 +51,27 @@ static long sleep_seconds(unsigned seconds)
 	return call6(407, 1, 0, (long)request, 0, 0, 0);
 }
 
+static int wait_one_second_by_clock(void)
+{
+	long long start[2], now[2], target;
+
+	/* Reading CLOCK_MONOTONIC does not wait for a timer interrupt. This
+	 * diagnostic path deliberately spins: if the counter stalls, the
+	 * existing stock watchdog still forces recovery.
+	 */
+	if (call2(403, 1, (long)start) != 0)
+		return 0;
+	target = start[0] + 1;
+	for (;;) {
+		if (call2(403, 1, (long)now) != 0)
+			return 0;
+		if (now[0] > target ||
+		    (now[0] == target && now[1] >= start[1]))
+			return 1;
+		__asm__ volatile("yield" ::: "memory");
+	}
+}
+
 static void mark_trace_lane(unsigned lane)
 {
 	/* The stock allocator can stage the image at any aligned address in
@@ -255,7 +276,7 @@ static void run(void)
 				return;
 		}
 		frame ^= 1;
-		if (sleep_seconds(1) != 0)
+		if (!wait_one_second_by_clock())
 			return;
 		if (sleeps++ == 0)
 			mark_trace_lane(37);

@@ -34,13 +34,16 @@ successful complete framebuffer draw, `/init` verifies the inherited
 such pulse extends the measured reset deadline. `/init` records retained
 trace milestones at kicks 1, 30 and 60, then stops servicing the watchdog
 so stock recovery remains automatic. This is a test gate for sustained
-execution; it has not yet been validated on 7.3 hardware. The delay uses
-ARM `clock_nanosleep_time64` syscall 407 and checks its return before any
-kick. The legacy `nanosleep` syscall 162 is absent in this build because
-`CONFIG_COMPAT_32BIT_TIME` is disabled.
+execution; it has not yet been validated on 7.3 hardware. A live run
+reached framebuffer and watchdog setup but never returned from its first
+`clock_nanosleep_time64` call. This diagnostic image instead polls
+`CLOCK_MONOTONIC` with ARM syscall 403 for one measured second before each
+kick. If the clock read fails or stops advancing, the existing watchdog
+remains armed and stock recovers. The legacy `nanosleep` syscall 162 is
+absent in this build because `CONFIG_COMPAT_32BIT_TIME` is disabled.
 The diagnostic build also records retained markers after framebuffer
 validation, successful watchdog register validation, successful first
-time64 sleep, and immediately before its first watchdog pulse. These
+clock wait, and immediately before its first watchdog pulse. These
 markers distinguish a display, register, timer, or pulse failure after
 the stock watchdog returns the unit.
 
