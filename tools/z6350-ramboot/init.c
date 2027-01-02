@@ -86,7 +86,7 @@ static void mark_trace_lane(unsigned lane)
 	unsigned i, matches;
 	u32 candidate;
 
-	if (lane < 31 || lane > 38)
+	if (lane < 31 || lane > 44)
 		return;
 	fd = call3(5, (long)path, 2, 0);
 	if (fd < 0)
@@ -229,7 +229,7 @@ static void run(void)
 	struct watchdog wdt = { .fd = -1, .pmu = 0, .ckc = 0, .kicks = 0 };
 	int keeping_alive;
 	long fd = call3(5, (long)path, 2, 0);
-	unsigned frame = 0, sleeps = 0, y;
+	unsigned frame = 0, sleeps = 0, frames = 0, y;
 	u32 width, height, bpp, stride, length, red, green, blue, alpha;
 
 	if (fd < 0 || call3(54, fd, 0x4602, (long)fix) < 0 ||
@@ -254,6 +254,8 @@ static void run(void)
 		mark_trace_lane(36);
 
 	for (;;) {
+		if (frames == 1)
+			mark_trace_lane(39);
 		for (y = 0; y < 64; ++y) {
 			unsigned x, bytes = bpp / 8;
 			for (x = 0; x < 64; ++x) {
@@ -272,17 +274,25 @@ static void run(void)
 					row[x * bytes + j] = (u8)(color >> (8 * j));
 			}
 			if (call3(19, fd, (long)(y * stride), 0) < 0 ||
-			    call3(4, fd, (long)row, 64 * bytes) != 64 * bytes)
+			    call3(4, fd, (long)row, 64 * bytes) != 64 * bytes) {
+				mark_trace_lane(44);
 				return;
+			}
 		}
+		if (++frames == 2)
+			mark_trace_lane(40);
 		frame ^= 1;
 		if (!wait_one_second_by_clock())
 			return;
 		if (sleeps++ == 0)
 			mark_trace_lane(37);
+		if (frames == 2)
+			mark_trace_lane(41);
 		if (keeping_alive && wdt.kicks < 60) {
 			if (wdt.kicks == 0)
 				mark_trace_lane(38);
+			if (wdt.kicks == 1)
+				mark_trace_lane(42);
 			if (!watchdog_kick(&wdt)) {
 				watchdog_close(&wdt);
 				keeping_alive = 0;
@@ -290,6 +300,8 @@ static void run(void)
 				wdt.kicks++;
 				if (wdt.kicks == 1)
 					mark_trace_lane(32);
+				if (wdt.kicks == 2)
+					mark_trace_lane(43);
 				if (wdt.kicks == 30)
 					mark_trace_lane(33);
 				if (wdt.kicks == 60) {
