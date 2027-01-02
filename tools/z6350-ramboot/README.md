@@ -27,6 +27,15 @@ fixed address is valid only when the guarded image allocation is
 `0x9ec00000`; stage-only output must confirm that address before a live
 jump. The marker writes within that 2 MiB allocation. A matching QEMU
 stock-reset handoff has reached PID 1 and verified all 16 retained markers.
+
+The next test image adds a bounded PMU watchdog keepalive. After each
+successful complete framebuffer draw, `/init` verifies the inherited
+`0x80003939` watchdog and `0x24000000` TCX clock states, then pulses bit
+30 of PMU `0x74400008`. A stock-kernel bench test established that one
+such pulse extends the measured reset deadline. `/init` records retained
+trace milestones at kicks 1, 30 and 60, then stops servicing the watchdog
+so stock recovery remains automatic. This is a test gate for sustained
+execution; it has not yet been validated on 7.3 hardware.
 The base DTB has no framebuffer: the stock VIOC RDMA0 scanout base changes
 while the UI runs. `prepare-live-dtb.py` accepts a fresh RDMA0 register
 snapshot and makes a candidate simple-framebuffer DTB. The handoff must

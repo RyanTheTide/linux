@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* Tiny static RAM-boot marker. It writes only to an already mapped fb0. */
+/* Tiny static RAM-boot marker with a bounded PMU watchdog keepalive. */
 typedef unsigned int u32;
 typedef unsigned char u8;
 
@@ -40,17 +40,20 @@ static long call6(long nr, long a, long b, long c, long d, long e, long f)
 	return r0;
 }
 
-static void mark_pid1(void)
+static void mark_trace_lane(unsigned lane)
 {
 	/* Only the stage guard's fixed 0x9ec00000 allocation is supported.
 	 * Its 0x9ed80000 trace is outside the memory declared to Linux.
 	 */
 	static const char path[] = "/dev/mem";
-	long fd = call3(5, (long)path, 2, 0);
+	long fd;
 	long mapped;
 	volatile u8 *trace;
 	unsigned i, matches = 0;
 
+	if (lane < 31 || lane > 34)
+		return;
+	fd = call3(5, (long)path, 2, 0);
 	if (fd < 0)
 		return;
 	mapped = call6(192, 0, 0x40000, 3, 1, fd, 0x9ed80);
@@ -61,12 +64,73 @@ static void mark_pid1(void)
 		matches += *(volatile u32 *)(trace + i * 0x4000) == 0x73a500a5;
 	if (matches >= 8) {
 		for (i = 0; i < 16; ++i)
-			*(volatile u32 *)(trace + i * 0x4000 + 124) = 0x73a500a5;
+			*(volatile u32 *)(trace + i * 0x4000 + lane * 4) = 0x73a500a5;
 		__asm__ volatile("dsb sy" ::: "memory");
 	}
 	call2(91, mapped, 0x40000);
 close_mem:
 	call3(6, fd, 0, 0);
+}
+
+struct watchdog {
+	long fd, pmu, ckc;
+	unsigned kicks;
+};
+
+static int syscall_error(long value)
+{
+	return value < 0 && value >= -4095;
+}
+
+static void watchdog_close(struct watchdog *wdt)
+{
+	if (wdt->pmu && !syscall_error(wdt->pmu))
+		call2(91, wdt->pmu, 4096);
+	if (wdt->ckc && !syscall_error(wdt->ckc))
+		call2(91, wdt->ckc, 4096);
+	if (wdt->fd >= 0)
+		call3(6, wdt->fd, 0, 0);
+	wdt->fd = -1;
+	wdt->pmu = 0;
+	wdt->ckc = 0;
+}
+
+static int watchdog_begin(struct watchdog *wdt)
+{
+	static const char path[] = "/dev/mem";
+	volatile u32 *pmu, *ckc;
+
+	wdt->fd = call3(5, (long)path, 2, 0);
+	if (wdt->fd < 0)
+		return 0;
+	wdt->pmu = call6(192, 0, 4096, 3, 1, wdt->fd, 0x74400);
+	wdt->ckc = call6(192, 0, 4096, 1, 1, wdt->fd, 0x74000);
+	if (syscall_error(wdt->pmu) || syscall_error(wdt->ckc))
+		goto fail;
+	pmu = (volatile u32 *)wdt->pmu;
+	ckc = (volatile u32 *)wdt->ckc;
+	if (pmu[2] != 0x80003939 || ckc[0x80 / 4] != 0x24000000)
+		goto fail;
+	return 1;
+fail:
+	watchdog_close(wdt);
+	return 0;
+}
+
+static int watchdog_kick(struct watchdog *wdt)
+{
+	volatile u32 *pmu = (volatile u32 *)wdt->pmu;
+	volatile u32 *ckc = (volatile u32 *)wdt->ckc;
+
+	if (pmu[2] != 0x80003939 || ckc[0x80 / 4] != 0x24000000)
+		return 0;
+	pmu[2] = 0xc0003939;
+	__asm__ volatile("dsb sy" ::: "memory");
+	if (!(pmu[2] & (1U << 30)))
+		return 0;
+	pmu[2] = 0x80003939;
+	__asm__ volatile("dsb sy" ::: "memory");
+	return pmu[2] == 0x80003939;
 }
 
 static void say(const char *message, unsigned length)
@@ -104,6 +168,8 @@ static void run(void)
 	u8 fix[96] __attribute__((aligned(4))) = {0};
 	u8 var[192] __attribute__((aligned(4))) = {0};
 	u8 row[256];
+	struct watchdog wdt = { .fd = -1, .pmu = 0, .ckc = 0, .kicks = 0 };
+	int keeping_alive;
 	long fd = call3(5, (long)path, 2, 0);
 	unsigned frame = 0, y;
 	u32 width, height, bpp, stride, length, red, green, blue, alpha;
@@ -124,6 +190,7 @@ static void run(void)
 	    stride < width * (bpp / 8) || (unsigned long long)stride * height > length ||
 	    !red || !green || !blue)
 		return;
+	keeping_alive = watchdog_begin(&wdt);
 
 	for (;;) {
 		for (y = 0; y < 64; ++y) {
@@ -148,6 +215,23 @@ static void run(void)
 				return;
 		}
 		frame ^= 1;
+		if (keeping_alive && wdt.kicks < 60) {
+			if (!watchdog_kick(&wdt)) {
+				watchdog_close(&wdt);
+				keeping_alive = 0;
+			} else {
+				wdt.kicks++;
+				if (wdt.kicks == 1)
+					mark_trace_lane(32);
+				if (wdt.kicks == 30)
+					mark_trace_lane(33);
+				if (wdt.kicks == 60) {
+					mark_trace_lane(34);
+					watchdog_close(&wdt);
+					keeping_alive = 0;
+				}
+			}
+		}
 		call2(162, (long)delay, 0);
 	}
 }
@@ -157,7 +241,7 @@ void _start(void)
 	static const char started[] = "Z6350 RAM1 init started\n";
 	static const char no_fb[] = "Z6350 RAM1 framebuffer unavailable\n";
 	static const u32 delay[2] = { 1, 0 };
-	mark_pid1();
+	mark_trace_lane(31);
 	say(started, sizeof(started) - 1);
 	run();
 	say(no_fb, sizeof(no_fb) - 1);
