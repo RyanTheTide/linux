@@ -181,6 +181,21 @@ ENTRY(stext)
 	subs	r12, r12, #1
 	bne	96b
 	dsb	sy
+	cmp	r9, #0
+	beq	93f
+	z6350_trace 104				@ MIDR is nonzero
+93:	cmp	r5, #0
+	beq	92f
+	z6350_trace 108				@ proc_info pointer is nonzero
+92:	movw	r0, #0xfff0
+	movt	r0, #0xff0f
+	and	r0, r9, r0
+	movw	r3, #0xc070
+	movt	r3, #0x410f
+	cmp	r0, r3
+	bne	91f
+	z6350_trace 112				@ MIDR matches Cortex-A7
+91:
 
 	/* Mark that processor type lookup returned, while MMU remains off. */
 	movw	r8, #0xf000
