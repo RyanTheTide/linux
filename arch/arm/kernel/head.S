@@ -148,6 +148,40 @@ ENTRY(stext)
 	mrc	p15, 0, r9, c0, c0		@ get processor id
 	bl	__lookup_processor_type		@ r5=procinfo r9=cpuid
 #ifdef CONFIG_Z6350_RAMBOOT_EARLY_MARKER
+	/* Repeat MIDR and returned proc_info pointer as low-byte words in
+	 * the owned RAM block. Warm reset leaves only redundant low-byte bits.
+	 */
+	movw	r3, #0xf000
+	movt	r3, #0x0007
+	sub	r3, r2, r3
+	add	r3, r3, #72
+	movw	r6, #0x4000
+	mov	r12, #16
+96:	and	r0, r9, #0xff
+	str	r0, [r3]
+	mov	r0, r9, lsr #8
+	and	r0, r0, #0xff
+	str	r0, [r3, #4]
+	mov	r0, r9, lsr #16
+	and	r0, r0, #0xff
+	str	r0, [r3, #8]
+	mov	r0, r9, lsr #24
+	str	r0, [r3, #12]
+	and	r0, r5, #0xff
+	str	r0, [r3, #16]
+	mov	r0, r5, lsr #8
+	and	r0, r0, #0xff
+	str	r0, [r3, #20]
+	mov	r0, r5, lsr #16
+	and	r0, r0, #0xff
+	str	r0, [r3, #24]
+	mov	r0, r5, lsr #24
+	str	r0, [r3, #28]
+	add	r3, r3, r6
+	subs	r12, r12, #1
+	bne	96b
+	dsb	sy
+
 	/* Mark that processor type lookup returned, while MMU remains off. */
 	movw	r8, #0xf000
 	movt	r8, #0x0007
