@@ -19,6 +19,7 @@ dir /proc 0555 0 0
 dir /sys 0555 0 0
 nod /dev/console 0600 0 0 c 5 1
 nod /dev/null 0666 0 0 c 1 3
+nod /dev/mem 0600 0 0 c 1 1
 nod /dev/fb0 0600 0 0 c 29 0
 file /init $init_bin 0755 0 0
 EOF

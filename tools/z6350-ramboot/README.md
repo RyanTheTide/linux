@@ -1,7 +1,9 @@
 # DMH-Z6350BT Linux 7.3 RAM bring-up
 
 This is an experimental first-stage image for the TCC8971-based Pioneer
-DMH-Z6350BT. It has **not** been booted on the unit. The device tree has
+DMH-Z6350BT. A guarded RAM-only jump on the unit has reached the 7.3
+`__mmap_switched` path immediately before `start_kernel`; execution of
+`start_kernel` and PID 1 on hardware remain unproven. The device tree has
 the observed first 66 MiB RAM bank, GIC, architected timer, and no storage
 or network peripherals. The GIC property preserves distributor-wide state
 used by the co-resident processor.
@@ -16,7 +18,13 @@ make O=/absolute/path/to/build ARCH=arm LLVM=1 -j8 zImage \
   telechips/tcc8971-pioneer-dmh-z6350bt.dtb
 ```
 
-The embedded `/init` only writes a flashing `73` square through `/dev/fb0`.
+The embedded `/init` writes a retained PID-1 marker to the already staged
+trace block at physical `0x9ed80000` if at least 8 of 16 trampoline markers
+match, then tries to write a flashing `73` square through `/dev/fb0`. This
+fixed address is valid only when the guarded image allocation is
+`0x9ec00000`; stage-only output must confirm that address before a live
+jump. The marker writes within that 2 MiB allocation. A matching QEMU
+stock-reset handoff has reached PID 1 and verified all 16 retained markers.
 The base DTB has no framebuffer: the stock VIOC RDMA0 scanout base changes
 while the UI runs. `prepare-live-dtb.py` accepts a fresh RDMA0 register
 snapshot and makes a candidate simple-framebuffer DTB. The handoff must

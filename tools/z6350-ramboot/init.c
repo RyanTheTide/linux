@@ -26,6 +26,49 @@ static long call2(long nr, long a, long b)
 	return call3(nr, a, b, 0);
 }
 
+static long call6(long nr, long a, long b, long c, long d, long e, long f)
+{
+	register long r0 __asm__("r0") = a;
+	register long r1 __asm__("r1") = b;
+	register long r2 __asm__("r2") = c;
+	register long r3 __asm__("r3") = d;
+	register long r4 __asm__("r4") = e;
+	register long r5 __asm__("r5") = f;
+	register long r7 __asm__("r7") = nr;
+	__asm__ volatile("svc #0" : "+r"(r0) : "r"(r1), "r"(r2),
+			 "r"(r3), "r"(r4), "r"(r5), "r"(r7) : "memory");
+	return r0;
+}
+
+static void mark_pid1(void)
+{
+	/* Only the stage guard's fixed 0x9ec00000 allocation is supported.
+	 * Its 0x9ed80000 trace is outside the memory declared to Linux.
+	 */
+	static const char path[] = "/dev/mem";
+	long fd = call3(5, (long)path, 2, 0);
+	long mapped;
+	volatile u8 *trace;
+	unsigned i, matches = 0;
+
+	if (fd < 0)
+		return;
+	mapped = call6(192, 0, 0x40000, 3, 1, fd, 0x9ed80);
+	if (mapped < 0 && mapped >= -4095)
+		goto close_mem;
+	trace = (volatile u8 *)mapped;
+	for (i = 0; i < 16; ++i)
+		matches += *(volatile u32 *)(trace + i * 0x4000) == 0x73a500a5;
+	if (matches >= 8) {
+		for (i = 0; i < 16; ++i)
+			*(volatile u32 *)(trace + i * 0x4000 + 124) = 0x73a500a5;
+		__asm__ volatile("dsb sy" ::: "memory");
+	}
+	call2(91, mapped, 0x40000);
+close_mem:
+	call3(6, fd, 0, 0);
+}
+
 static void say(const char *message, unsigned length)
 {
 	static const char console[] = "/dev/console";
@@ -114,6 +157,7 @@ void _start(void)
 	static const char started[] = "Z6350 RAM1 init started\n";
 	static const char no_fb[] = "Z6350 RAM1 framebuffer unavailable\n";
 	static const u32 delay[2] = { 1, 0 };
+	mark_pid1();
 	say(started, sizeof(started) - 1);
 	run();
 	say(no_fb, sizeof(no_fb) - 1);
