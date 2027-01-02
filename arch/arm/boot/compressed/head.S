@@ -222,6 +222,35 @@ start:
 		__EFI_HEADER
 1:
  ARM_BE8(	setend	be		)	@ go BE8 if compiled for BE8
+#ifdef CONFIG_Z6350_RAMBOOT_EARLY_MARKER
+		/* RAM boot diagnostic. The trampoline supplies the physical
+		 * framebuffer in r3 and the owned trace area in r4.
+		 */
+		add	r4, r4, #4
+		movw	r5, #0x00a5
+		movt	r5, #0x73a5
+		movw	r6, #0x4000
+		mov	r10, #16
+97:		str	r5, [r4]
+		add	r4, r4, r6
+		subs	r10, r10, #1
+		bne	97b
+		dsb	sy
+		/* Separate 16x16 display block at x=40. */
+		add	r4, r3, #160
+		movw	r5, #0xffff
+		movt	r5, #0xff00
+		movw	r6, #3136
+		mov	r10, #16
+98:		mov	r12, #16
+99:		str	r5, [r4], #4
+		subs	r12, r12, #1
+		bne	99b
+		add	r4, r4, r6
+		subs	r10, r10, #1
+		bne	98b
+		dsb	sy
+#endif
  AR_CLASS(	mrs	r9, cpsr	)
 #ifdef CONFIG_ARM_VIRT_EXT
 		bl	__hyp_stub_install	@ get into SVC mode, reversibly
@@ -639,6 +668,25 @@ not_relocated:	mov	r0, #0
 		add	r1, r1, r0		@ end of inflated image
 		bl	cache_clean_flush
 		bl	cache_off
+
+#ifdef CONFIG_Z6350_RAMBOOT_EARLY_MARKER
+		/* The MMU is off again. r8 is the FDT in the last staged page;
+		 * the trace starts 0x7f000 bytes before it. Mark decompression.
+		 */
+		movw	r5, #0xf000
+		movt	r5, #0x0007
+		sub	r5, r8, r5
+		add	r5, r5, #8
+		movw	r6, #0x4000
+		movw	r9, #0x00a5
+		movt	r9, #0x73a5
+		mov	r10, #16
+96:		str	r9, [r5]
+		add	r5, r5, r6
+		subs	r10, r10, #1
+		bne	96b
+		dsb	sy
+#endif
 
 #ifdef CONFIG_ARM_VIRT_EXT
 		mrs	r0, spsr		@ Get saved CPU boot mode
@@ -1432,6 +1480,54 @@ __hyp_reentry_vectors:
 #endif /* CONFIG_ARM_VIRT_EXT */
 
 __enter_kernel:
+#ifdef CONFIG_Z6350_RAMBOOT_EARLY_MARKER
+		/* Last compressed-image milestone, immediately before raw Image. */
+		movw	r5, #0xf000
+		movt	r5, #0x0007
+		sub	r5, r8, r5
+		add	r5, r5, #12
+		movw	r6, #0x4000
+		movw	r9, #0x00a5
+		movt	r9, #0x73a5
+		mov	r10, #16
+95:		str	r9, [r5]
+		add	r5, r5, r6
+		subs	r10, r10, #1
+		bne	95b
+		/* Repeat the four low bytes of the raw Image destination and FDT
+		 * address at every trace site. Warm-reset calibration preserves low
+		 * bytes imperfectly, so 16 redundant copies permit reconstruction.
+		 */
+		movw	r5, #0xf000
+		movt	r5, #0x0007
+		sub	r5, r8, r5
+		add	r5, r5, #24
+		mov	r10, #16
+94:		and	r0, r4, #0xff
+		str	r0, [r5]
+		mov	r0, r4, lsr #8
+		and	r0, r0, #0xff
+		str	r0, [r5, #4]
+		mov	r0, r4, lsr #16
+		and	r0, r0, #0xff
+		str	r0, [r5, #8]
+		mov	r0, r4, lsr #24
+		str	r0, [r5, #12]
+		and	r0, r8, #0xff
+		str	r0, [r5, #16]
+		mov	r0, r8, lsr #8
+		and	r0, r0, #0xff
+		str	r0, [r5, #20]
+		mov	r0, r8, lsr #16
+		and	r0, r0, #0xff
+		str	r0, [r5, #24]
+		mov	r0, r8, lsr #24
+		str	r0, [r5, #28]
+		add	r5, r5, r6
+		subs	r10, r10, #1
+		bne	94b
+		dsb	sy
+#endif
 		mov	r0, #0			@ must be 0
 		mov	r1, r7			@ restore architecture number
 		mov	r2, r8			@ restore atags pointer

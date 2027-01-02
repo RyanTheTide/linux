@@ -89,6 +89,28 @@ kernel_sec_end:
  */
 	.arm
 
+#ifdef CONFIG_Z6350_RAMBOOT_EARLY_MARKER
+	.macro z6350_trace offset
+	movw	r3, #0xf000
+	movt	r3, #0x0007
+	sub	r3, r2, r3
+	add	r3, r3, #\offset
+	movw	r6, #0x4000
+	movw	r7, #0x00a5
+	movt	r7, #0x73a5
+	mov	r12, #16
+.Lz6350_trace_loop\@:
+	str	r7, [r3]
+	add	r3, r3, r6
+	subs	r12, r12, #1
+	bne	.Lz6350_trace_loop\@
+	dsb	sy
+	.endm
+#else
+	.macro z6350_trace offset
+	.endm
+#endif
+
 	__HEAD
 ENTRY(stext)
  ARM_BE8(setend	be )			@ ensure we are in BE8 mode
@@ -98,6 +120,25 @@ ENTRY(stext)
  THUMB(	.thumb			)	@ switch to Thumb now.
  THUMB(1:			)
 
+#ifdef CONFIG_Z6350_RAMBOOT_EARLY_MARKER
+	/* RAM-only handoff trace. r2 points to the staged FDT, 0x7f000 bytes
+	 * after the first trace site. No boot parameters or flash are changed.
+	 */
+	movw	r8, #0xf000
+	movt	r8, #0x0007
+	sub	r8, r2, r8
+	add	r8, r8, #16
+	movw	r6, #0x4000
+	movw	r7, #0x00a5
+	movt	r7, #0x73a5
+	mov	r12, #16
+98:	str	r7, [r8]
+	add	r8, r8, r6
+	subs	r12, r12, #1
+	bne	98b
+	dsb	sy
+#endif
+
 #ifdef CONFIG_ARM_VIRT_EXT
 	bl	__hyp_stub_install
 #endif
@@ -106,6 +147,22 @@ ENTRY(stext)
 
 	mrc	p15, 0, r9, c0, c0		@ get processor id
 	bl	__lookup_processor_type		@ r5=procinfo r9=cpuid
+#ifdef CONFIG_Z6350_RAMBOOT_EARLY_MARKER
+	/* Mark that processor type lookup returned, while MMU remains off. */
+	movw	r8, #0xf000
+	movt	r8, #0x0007
+	sub	r8, r2, r8
+	add	r8, r8, #20
+	movw	r6, #0x4000
+	movw	r7, #0x00a5
+	movt	r7, #0x73a5
+	mov	r12, #16
+97:	str	r7, [r8]
+	add	r8, r8, r6
+	subs	r12, r12, #1
+	bne	97b
+	dsb	sy
+#endif
 	movs	r10, r5				@ invalid processor (r5=0)?
  THUMB( it	eq )		@ force fixup-able long branch encoding
 	beq	__error_p			@ yes, error 'p'
@@ -130,6 +187,7 @@ ENTRY(stext)
 	 * r8 = phys_offset, r9 = cpuid, r10 = procinfo
 	 */
 	bl	__vet_atags
+	z6350_trace 56				@ validated DTB
 #ifdef CONFIG_SMP_ON_UP
 	bl	__fixup_smp
 #endif
@@ -137,6 +195,7 @@ ENTRY(stext)
 	bl	__fixup_pv_table
 #endif
 	bl	__create_page_tables
+	z6350_trace 60				@ initial tables created
 
 	/*
 	 * The following calls CPU specific code in a position independent
@@ -169,7 +228,8 @@ ENTRY(stext)
 	ldr	r12, [r10, #PROCINFO_INITFUNC]
 	add	r12, r12, r10
 	ret	r12
-1:	b	__enable_mmu
+1:	z6350_trace 64				@ CPU init returned, pre-MMU
+	b	__enable_mmu
 ENDPROC(stext)
 	.ltorg
 

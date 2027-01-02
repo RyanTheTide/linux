@@ -73,6 +73,15 @@ config ARCH_TELECHIPS
 	  first Z6350BT RAM-boot image uses only the architected timer and
 	  the inherited GIC CPU interface; other SoC drivers are separate.
 
+config Z6350_RAMBOOT_EARLY_MARKER
+	bool "Z6350 RAM trampoline early display marker"
+	depends on ARCH_TELECHIPS
+	default n
+	help
+	  Diagnostic only. The RAM trampoline must supply the physical address
+	  of the live 800x480 scanout buffer in r3. Do not enable for an image
+	  started directly by a firmware bootloader.
+
 config ARCH_AIROHA
 	bool "Airoha SoC Support"
 	depends on ARCH_MULTI_V7
