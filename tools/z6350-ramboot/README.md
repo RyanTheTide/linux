@@ -20,12 +20,11 @@ make O=/absolute/path/to/build ARCH=arm LLVM=1 -j8 zImage \
   telechips/tcc8971-pioneer-dmh-z6350bt.dtb
 ```
 
-The embedded `/init` writes a retained PID-1 marker to the already staged
-trace block at physical `0x9ed80000` if at least 8 of 16 trampoline markers
-match, then tries to write a flashing `73` square through `/dev/fb0`. This
-fixed address is valid only when the guarded image allocation is
-`0x9ec00000`; stage-only output must confirm that address before a live
-jump. The marker writes within that 2 MiB allocation. A matching QEMU
+The embedded `/init` locates the current guarded trace block in the second
+RAM bank by requiring 8 of 16 exact trampoline and pre-kernel markers plus
+an unset PID-1 marker. It caches that block for later diagnostics, then tries
+to write a flashing `73` square through `/dev/fb0`. The marker writes within
+the selected 2 MiB allocation. A matching QEMU
 stock-reset handoff has reached PID 1 and verified all 16 retained markers.
 
 The next test image adds a bounded PMU watchdog keepalive. After each

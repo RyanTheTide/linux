@@ -53,21 +53,48 @@ static long sleep_seconds(unsigned seconds)
 
 static void mark_trace_lane(unsigned lane)
 {
-	/* Only the stage guard's fixed 0x9ec00000 allocation is supported.
-	 * Its 0x9ed80000 trace is outside the memory declared to Linux.
+	/* The stock allocator can stage the image at any aligned address in
+	 * its second RAM bank. Find the fresh trace once, before writing PID 1.
+	 * Older traces have lane 31 set and cannot be selected here.
 	 */
 	static const char path[] = "/dev/mem";
+	static u32 source;
 	long fd;
 	long mapped;
 	volatile u8 *trace;
-	unsigned i, matches = 0;
+	unsigned i, matches;
+	u32 candidate;
 
 	if (lane < 31 || lane > 38)
 		return;
 	fd = call3(5, (long)path, 2, 0);
 	if (fd < 0)
 		return;
-	mapped = call6(192, 0, 0x40000, 3, 1, fd, 0x9ed80);
+	if (!source) {
+		for (candidate = 0x9e400000; candidate <= 0xa4000000;
+		     candidate += 0x200000) {
+			mapped = call6(192, 0, 0x40000, 3, 1, fd,
+				       (candidate + 0x180000) >> 12);
+			if (mapped < 0 && mapped >= -4095)
+				continue;
+			trace = (volatile u8 *)mapped;
+			matches = 0;
+			for (i = 0; i < 16; ++i) {
+				volatile u32 *row = (volatile u32 *)(trace + i * 0x4000);
+				matches += row[0] == 0x73a500a5 &&
+					   row[30] == 0x73a500a5 && row[31] == 0;
+			}
+			call2(91, mapped, 0x40000);
+			if (matches >= 8) {
+				source = candidate;
+				break;
+			}
+		}
+	}
+	if (!source)
+		goto close_mem;
+	mapped = call6(192, 0, 0x40000, 3, 1, fd,
+		       (source + 0x180000) >> 12);
 	if (mapped < 0 && mapped >= -4095)
 		goto close_mem;
 	trace = (volatile u8 *)mapped;
