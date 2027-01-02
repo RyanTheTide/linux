@@ -62,7 +62,7 @@ static void mark_trace_lane(unsigned lane)
 	volatile u8 *trace;
 	unsigned i, matches = 0;
 
-	if (lane < 31 || lane > 34)
+	if (lane < 31 || lane > 38)
 		return;
 	fd = call3(5, (long)path, 2, 0);
 	if (fd < 0)
@@ -181,7 +181,7 @@ static void run(void)
 	struct watchdog wdt = { .fd = -1, .pmu = 0, .ckc = 0, .kicks = 0 };
 	int keeping_alive;
 	long fd = call3(5, (long)path, 2, 0);
-	unsigned frame = 0, y;
+	unsigned frame = 0, sleeps = 0, y;
 	u32 width, height, bpp, stride, length, red, green, blue, alpha;
 
 	if (fd < 0 || call3(54, fd, 0x4602, (long)fix) < 0 ||
@@ -200,7 +200,10 @@ static void run(void)
 	    stride < width * (bpp / 8) || (unsigned long long)stride * height > length ||
 	    !red || !green || !blue)
 		return;
+	mark_trace_lane(35);
 	keeping_alive = watchdog_begin(&wdt);
+	if (keeping_alive)
+		mark_trace_lane(36);
 
 	for (;;) {
 		for (y = 0; y < 64; ++y) {
@@ -227,7 +230,11 @@ static void run(void)
 		frame ^= 1;
 		if (sleep_seconds(1) != 0)
 			return;
+		if (sleeps++ == 0)
+			mark_trace_lane(37);
 		if (keeping_alive && wdt.kicks < 60) {
+			if (wdt.kicks == 0)
+				mark_trace_lane(38);
 			if (!watchdog_kick(&wdt)) {
 				watchdog_close(&wdt);
 				keeping_alive = 0;

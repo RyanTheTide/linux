@@ -39,6 +39,11 @@ execution; it has not yet been validated on 7.3 hardware. The delay uses
 ARM `clock_nanosleep_time64` syscall 407 and checks its return before any
 kick. The legacy `nanosleep` syscall 162 is absent in this build because
 `CONFIG_COMPAT_32BIT_TIME` is disabled.
+The diagnostic build also records retained markers after framebuffer
+validation, successful watchdog register validation, successful first
+time64 sleep, and immediately before its first watchdog pulse. These
+markers distinguish a display, register, timer, or pulse failure after
+the stock watchdog returns the unit.
 
 The base DTB has no framebuffer: the stock VIOC RDMA0 scanout base changes
 while the UI runs. `prepare-live-dtb.py` accepts a fresh RDMA0 register
