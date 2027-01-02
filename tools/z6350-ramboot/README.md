@@ -35,7 +35,11 @@ successful complete framebuffer draw, `/init` verifies the inherited
 such pulse extends the measured reset deadline. `/init` records retained
 trace milestones at kicks 1, 30 and 60, then stops servicing the watchdog
 so stock recovery remains automatic. This is a test gate for sustained
-execution; it has not yet been validated on 7.3 hardware.
+execution; it has not yet been validated on 7.3 hardware. The delay uses
+ARM `clock_nanosleep_time64` syscall 407 and checks its return before any
+kick. The legacy `nanosleep` syscall 162 is absent in this build because
+`CONFIG_COMPAT_32BIT_TIME` is disabled.
+
 The base DTB has no framebuffer: the stock VIOC RDMA0 scanout base changes
 while the UI runs. `prepare-live-dtb.py` accepts a fresh RDMA0 register
 snapshot and makes a candidate simple-framebuffer DTB. The handoff must

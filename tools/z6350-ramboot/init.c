@@ -40,6 +40,17 @@ static long call6(long nr, long a, long b, long c, long d, long e, long f)
 	return r0;
 }
 
+static long sleep_seconds(unsigned seconds)
+{
+	/* ARM syscall 162 is time32 and absent with COMPAT_32BIT_TIME=n.
+	 * syscall 407 is clock_nanosleep_time64; __kernel_timespec has
+	 * two 64-bit members even for this 32-bit userspace.
+	 */
+	const long long request[2] = { seconds, 0 };
+
+	return call6(407, 1, 0, (long)request, 0, 0, 0);
+}
+
 static void mark_trace_lane(unsigned lane)
 {
 	/* Only the stage guard's fixed 0x9ec00000 allocation is supported.
@@ -157,10 +168,9 @@ static u32 channel(const u8 *v, unsigned offset)
 
 static void run(void)
 {
-	/* ARM EABI: open=5, write=4, ioctl=54, lseek=19, nanosleep=162. */
+	/* ARM EABI: open=5, write=4, ioctl=54, lseek=19. */
 	static const char path[] = "/dev/fb0";
 	static const u32 nonce = 0x5a6c;
-	static const u32 delay[2] = { 1, 0 };
 	static const u8 glyphs[2][7] = {
 		{ 0x1f, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08 }, /* 7 */
 		{ 0x1f, 0x01, 0x01, 0x0f, 0x01, 0x01, 0x1f }, /* 3 */
@@ -215,6 +225,8 @@ static void run(void)
 				return;
 		}
 		frame ^= 1;
+		if (sleep_seconds(1) != 0)
+			return;
 		if (keeping_alive && wdt.kicks < 60) {
 			if (!watchdog_kick(&wdt)) {
 				watchdog_close(&wdt);
@@ -232,7 +244,6 @@ static void run(void)
 				}
 			}
 		}
-		call2(162, (long)delay, 0);
 	}
 }
 
@@ -240,11 +251,10 @@ void _start(void)
 {
 	static const char started[] = "Z6350 RAM1 init started\n";
 	static const char no_fb[] = "Z6350 RAM1 framebuffer unavailable\n";
-	static const u32 delay[2] = { 1, 0 };
 	mark_trace_lane(31);
 	say(started, sizeof(started) - 1);
 	run();
 	say(no_fb, sizeof(no_fb) - 1);
 	for (;;)
-		call2(162, (long)delay, 0);
+		sleep_seconds(1);
 }
